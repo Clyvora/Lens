@@ -1,20 +1,21 @@
 # Clyvora Lens
 
-> Clyvora Lens is Clyvora's free, source-available, local-first workbench for inspecting, searching, filtering, and converting JSON and CSV files.
+> Clyvora Lens is a free, local-first browser workbench for inspecting, searching, filtering and converting JSON and CSV. It is currently in beta.
 
-Clyvora Lens runs in the browser. Selected file contents are processed on the user's device and are not uploaded to a backend. The app has no account system, cloud storage, advertising, external API, or AI integration. The deployed site uses anonymous, cookie-free Vercel Web Analytics for standard page views only; filenames and file contents are not included.
+## What you can do
 
-## Capabilities
+Open, drop or paste JSON or CSV. Inspect JSON as a collapsible tree or formatted text; search keys and values and copy a path or subtree. Search, filter and sort CSV in a table. CSV parsing supports quoted fields, embedded newlines, empty cells and duplicate headers.
 
-- Inspect JSON as a tree or formatted text.
-- Search JSON keys and values and copy paths or subtrees.
-- Search, filter, and sort CSV data.
-- Convert JSON to CSV and CSV to JSON with configurable output options.
-- Process large files off the main browser thread.
+Convert CSV to typed JSON or choose a table-shaped JSON array for CSV export. Preview the result and configure delimiters, line endings, nested objects and formula protection. Nested objects can be flattened or preserved as JSON text; arrays can be expanded into rows. Keep original files and check converted output before relying on it in critical workflows.
+
+## Privacy and processing
+
+Data is parsed, searched and converted in the browser. Lens has no file-upload backend, account system, external data API or AI integration. Expensive processing uses a browser worker. Conversion preferences are stored locally; the deployed site uses anonymous, cookie-free Vercel page-view analytics without filenames or file contents.
 
 ## Official links
 
-- [Use Clyvora Lens](https://www.lens.clyvora.tech/)
-- [Clyvora Lens source code](https://github.com/Clyvora/Lens)
-- [Clyvora](https://www.clyvora.tech/)
-- [Clyvora Convert](https://www.convert.clyvora.tech/)
+- [Open Lens](https://www.lens.clyvora.tech/): Interactive workbench.
+- [Lens documentation](https://github.com/Clyvora/Lens#readme): Features, supported inputs, local development and tests.
+- [Privacy statement](https://github.com/Clyvora/Lens/blob/main/PRIVACY.md): What stays on the device and what page analytics collects.
+- [License](https://github.com/Clyvora/Lens/blob/main/LICENSE): PolyForm Shield 1.0.0; source-available, not OSI-approved open source.
+- [Clyvora](https://www.clyvora.tech/): Other public tools.
