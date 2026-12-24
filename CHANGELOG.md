@@ -14,6 +14,8 @@ Notable project changes will be recorded here.
 
 ### Fixed
 
+- JSON with very large numbers, such as long IDs, is shown as its original text. Lens no longer shows or exports rounded versions of them.
+- Download original gives back the exact file for JSON too. A formatted copy is a separate button in the Raw view.
 - JSON with a mistake in it now shows what is wrong, instead of opening as a one-column CSV.
 - Screen readers announce the JSON view as nested lists, which matches how its buttons work.
 

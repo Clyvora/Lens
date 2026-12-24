@@ -31,6 +31,26 @@ describe('JSON parsing', () => {
     expect(result.error.column).toBeGreaterThan(0)
   })
 
+  it.each([
+    '[{"id":9007199254740993}]',
+    '{"a":{"b":[-9007199254740993]}}',
+    '[1e400]',
+    '-1e400',
+    '9007199254740992',
+  ])('flags numbers that may be rounded in %s', (content) => {
+    expect(parseJson(content)).toMatchObject({ ok: true, precisionRisk: true })
+  })
+
+  it.each([
+    '9007199254740991',
+    '-9007199254740991',
+    '[42, 0.1, -3.75, 1e3]',
+    '{"id":"9007199254740993"}',
+    '{"9007199254740993":true}',
+  ])('does not flag %s', (content) => {
+    expect(parseJson(content)).toMatchObject({ ok: true, precisionRisk: false })
+  })
+
   it('reports empty JSON distinctly', () => {
     expect(parseJson('  \n ')).toEqual({
       ok: false,

@@ -91,6 +91,7 @@ function parseDocument(
   source: string | ArrayBuffer,
   format?: "auto" | "json" | "csv",
 ): ParsedDocumentPayload {
+  resetState();
   const sourceSize =
     typeof source === "string" ? source.length : source.byteLength;
   if (sourceSize > MAX_SOURCE_BYTES) {
@@ -106,7 +107,6 @@ function parseDocument(
     );
   const detected = detectFormat(filename, content);
   if (format && format !== "auto") detected.format = format;
-  resetState();
 
   if (detected.format === "json") {
     const parsed = parseJson(content);
@@ -114,11 +114,22 @@ function parseDocument(
       throw Object.assign(new Error(parsed.error.message), {
         issue: parsed.error,
       });
+    if (parsed.precisionRisk) {
+      // Keep nothing parsed, so no later request can show or export it.
+      return {
+        format: "json",
+        mode: "source",
+        sourceText: content,
+        itemCount: getItemCount(parsed.data),
+        issues: [],
+      };
+    }
     currentJson = parsed.data;
     jsonSearchIndex = buildJsonSearchIndex(parsed.data);
     const jsonTableSources = indexJsonTableSources(parsed.data);
     return {
       format: "json",
+      mode: "inspect",
       json: parsed.data,
       formattedJson: formatJson(parsed.data),
       itemCount: getItemCount(parsed.data),
@@ -137,6 +148,7 @@ function parseDocument(
     currentCsv = parsed.data;
     return {
       format: "csv",
+      mode: "inspect",
       columns: parsed.data.columns,
       itemCount: parsed.data.rows.length,
       issues: parsed.data.errors,

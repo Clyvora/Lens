@@ -18,6 +18,10 @@ export type Result<T> =
   | { ok: true; data: T }
   | { ok: false; error: ParseIssue }
 
+export type JsonParseResult =
+  | { ok: true; data: JsonValue; precisionRisk: boolean }
+  | { ok: false; error: ParseIssue }
+
 export interface FormatDetection {
   format: DataFormat
   extensionFormat: DataFormat
@@ -208,7 +212,7 @@ function jsonParseIssue(content: string, error: unknown): ParseIssue {
   }
 }
 
-export function parseJson(content: string): Result<JsonValue> {
+export function parseJson(content: string): JsonParseResult {
   if (!content.trim()) {
     return {
       ok: false,
@@ -223,7 +227,8 @@ export function parseJson(content: string): Result<JsonValue> {
 
   try {
     const data = JSON.parse(content) as JsonValue
-    if (jsonExceedsDepth(data, 512)) {
+    const { tooDeep, precisionRisk } = scanJson(data, 512)
+    if (tooDeep) {
       return {
         ok: false,
         error: {
@@ -232,18 +237,29 @@ export function parseJson(content: string): Result<JsonValue> {
         },
       }
     }
-    return { ok: true, data }
+    return { ok: true, data, precisionRisk }
   } catch (error) {
     return { ok: false, error: jsonParseIssue(content, error) }
   }
 }
 
-export function jsonExceedsDepth(value: JsonValue, maximumDepth: number): boolean {
+/**
+ * Whole numbers outside the safe range and numbers that became Infinity may no
+ * longer match the source text. This flags a risk; it does not prove a change.
+ */
+function mayBeRounded(value: number): boolean {
+  return !Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))
+}
+
+/** Checks nesting depth and number precision in one pass, without recursion. */
+function scanJson(value: JsonValue, maximumDepth: number): { tooDeep: boolean; precisionRisk: boolean } {
+  let precisionRisk = false
   const stack: Array<{ value: JsonValue; depth: number }> = [{ value, depth: 1 }]
   while (stack.length) {
     const current = stack.pop()
     if (!current) continue
-    if (current.depth > maximumDepth) return true
+    if (current.depth > maximumDepth) return { tooDeep: true, precisionRisk }
+    if (typeof current.value === 'number' && mayBeRounded(current.value)) precisionRisk = true
     if (!current.value || typeof current.value !== 'object') continue
     const children = Array.isArray(current.value)
       ? current.value
@@ -252,7 +268,11 @@ export function jsonExceedsDepth(value: JsonValue, maximumDepth: number): boolea
       stack.push({ value: child, depth: current.depth + 1 })
     }
   }
-  return false
+  return { tooDeep: false, precisionRisk }
+}
+
+export function jsonExceedsDepth(value: JsonValue, maximumDepth: number): boolean {
+  return scanJson(value, maximumDepth).tooDeep
 }
 
 export function formatJson(value: JsonValue, spaces = 2): string {

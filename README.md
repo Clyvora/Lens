@@ -16,7 +16,8 @@ Clyvora Lens is a private, local-first workbench for inspecting, searching, filt
 - Open `.json` and `.csv` files by dropping them anywhere on the page, choosing them, or pasting data.
 - Detect JSON and CSV using the filename and file contents.
 - Explore JSON as a collapsible tree or formatted raw text.
-- Search JSON keys and values, copy paths or subtrees, and download formatted JSON.
+- Search JSON keys and values, copy paths or subtrees, and download the original or a formatted copy.
+- Show the original text, without conversion, when JSON has whole numbers too large to read exactly.
 - Search, filter, and sort CSV data in a responsive table.
 - Parse quoted fields, escaped delimiters, embedded newlines, empty cells, and duplicate headers.
 - Convert CSV to typed JSON and choose table-shaped arrays inside nested JSON for CSV conversion.

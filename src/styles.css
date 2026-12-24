@@ -808,6 +808,9 @@ select {
 .segmented [aria-pressed="true"] {
   color: var(--accent);
 }
+.source-viewer {
+  flex: 1;
+}
 .data-pane {
   flex: 1;
   min-height: 0;
@@ -1464,6 +1467,7 @@ td mark {
     display: flex;
     flex-direction: column;
   }
+  .source-viewer,
   .data-pane {
     flex: none;
     height: 56dvh;

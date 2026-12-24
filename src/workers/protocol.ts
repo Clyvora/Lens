@@ -16,6 +16,12 @@ export interface SortSpec {
 
 export interface ParsedDocumentPayload {
   format: "json" | "csv";
+  /**
+   * "source": the JSON is valid, but has numbers that may have been rounded.
+   * The payload then only carries the original text, never parsed values.
+   */
+  mode: "inspect" | "source";
+  sourceText?: string;
   json?: JsonValue;
   formattedJson?: string;
   columns?: string[];

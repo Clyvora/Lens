@@ -47,6 +47,8 @@ interface DocumentState {
   name: string;
   size: number;
   format: Format;
+  mode: ParsedDocumentPayload["mode"];
+  sourceText?: string;
   sourceBlob: Blob;
   json?: JsonValue;
   formattedJson?: string;
@@ -134,10 +136,6 @@ function downloadBlob(blob: Blob, filename: string) {
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-function downloadText(text: string, filename: string, type: string) {
-  downloadBlob(new Blob([text], { type }), filename);
 }
 
 function baseName(name: string) {
@@ -318,7 +316,7 @@ function App() {
         return;
       }
       if (
-        document &&
+        document?.mode === "inspect" &&
         !anyModalOpen &&
         (event.ctrlKey || event.metaKey) &&
         event.key.toLowerCase() === "f"
@@ -386,7 +384,15 @@ function App() {
     };
   }, [anyModalOpen, closeConversion, closePaste]);
 
+  // Also drops answers that are still on their way for the previous document.
   const resetInspectionState = () => {
+    csvRequestRef.current += 1;
+    jsonSearchRequestRef.current += 1;
+    conversionRequestRef.current += 1;
+    setCsvQueryPending(false);
+    setJsonSearchPending(false);
+    setConversionBusy(false);
+    setConversionError("");
     setSelection(null);
     clearSearch();
     setFilterColumn(null);
@@ -405,15 +411,11 @@ function App() {
   const closeDocument = () => {
     readRequestRef.current += 1;
     loadRequestRef.current += 1;
-    csvRequestRef.current += 1;
-    jsonSearchRequestRef.current += 1;
-    conversionRequestRef.current += 1;
     dataWorker.dispose();
     dataWorker = new DataWorkerClient();
     setDocument(null);
     setError("");
     setProcessing("");
-    setConversionBusy(false);
     resetInspectionState();
   };
 
@@ -424,13 +426,9 @@ function App() {
     transfer: Transferable[] = [],
   ) => {
     const requestId = ++loadRequestRef.current;
-    csvRequestRef.current += 1;
-    jsonSearchRequestRef.current += 1;
-    conversionRequestRef.current += 1;
     dataWorker.dispose();
     dataWorker = new DataWorkerClient();
     setDocument(null);
-    setConversionBusy(false);
     resetInspectionState();
     setProcessing("Opening your file…");
     setError("");
@@ -573,6 +571,9 @@ function App() {
       });
       if (attempt !== pasteAttemptRef.current) return;
       pasteWorkerRef.current = null;
+      readRequestRef.current += 1;
+      loadRequestRef.current += 1;
+      setProcessing("");
       dataWorker.dispose();
       dataWorker = pasteWorker;
       resetInspectionState();
@@ -633,7 +634,7 @@ function App() {
   }, [document, filterColumn, sort, visibleCsvRows, workerQuery]);
 
   useEffect(() => {
-    if (document?.format !== "json") return;
+    if (document?.format !== "json" || document.mode === "source") return;
     const requestId = ++jsonSearchRequestRef.current;
     if (!workerQuery.trim()) {
       setJsonSearch({
@@ -717,17 +718,25 @@ function App() {
 
   const downloadOriginal = () => {
     if (!document) return;
-    const name = `${baseName(document.name)}.${document.format}`;
-    if (document.format === "json")
-      downloadText(formattedJson, name, "application/json");
-    else downloadBlob(document.sourceBlob, name);
+    downloadBlob(
+      document.sourceBlob,
+      `${baseName(document.name)}.${document.format}`,
+    );
+  };
+
+  const downloadFormatted = () => {
+    if (!document?.formattedJson) return;
+    downloadBlob(
+      new Blob([document.formattedJson], { type: "application/json" }),
+      `${baseName(document.name)}-formatted.json`,
+    );
   };
 
   const convert = async (
     nextPreferences: Preferences = preferences,
     nextJsonTableSource = jsonTableSource,
   ) => {
-    if (!document) return;
+    if (!document || document.mode === "source") return;
     const requestId = ++conversionRequestRef.current;
     setConversionBusy(true);
     setConversionError("");
@@ -861,20 +870,30 @@ function App() {
                 <button type="button" className="quiet" onClick={closeDocument}>
                   <X size={17} aria-hidden="true" /> Close
                 </button>
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => convert()}
-                  disabled={
-                    conversionBusy ||
-                    searchPending ||
-                    (document.format === "json" && !jsonTableSource)
-                  }
-                >
-                  {conversionBusy
-                    ? "Converting…"
-                    : `Convert to ${document.format === "json" ? "CSV" : "JSON"}`}
-                </button>
+                {document.mode === "source" ? (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={downloadOriginal}
+                  >
+                    <Download size={17} aria-hidden="true" /> Download original
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => convert()}
+                    disabled={
+                      conversionBusy ||
+                      searchPending ||
+                      (document.format === "json" && !jsonTableSource)
+                    }
+                  >
+                    {conversionBusy
+                      ? "Converting…"
+                      : `Convert to ${document.format === "json" ? "CSV" : "JSON"}`}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -912,207 +931,241 @@ function App() {
               </details>
             )}
 
-            {document.format === "json" && jsonTableSources.length === 0 && (
-              <p className="note-banner" role="note">
-                You can read this file, but not convert it to CSV. That needs a
-                list of objects, and this file has none.
+            {document.mode === "source" && (
+              <p className="note-banner" role="alert">
+                This file has very large numbers, such as long IDs, that Lens
+                may round. So you see the original text here, without the tree,
+                search or CSV conversion. You can safely read it and download
+                the original file.
               </p>
             )}
 
-            <div className="workspace-body">
-              <div className="viewer">
-                <div className="tool-row">
-                  <label className="search-box">
-                    <Search size={18} aria-hidden="true" />
-                    <input
-                      aria-label="Search this file"
-                      ref={searchInputRef}
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      aria-keyshortcuts="Control+F Meta+F Escape"
-                      placeholder={
-                        document.format === "json"
-                          ? "Search names and values"
-                          : "Search rows"
+            {document.mode === "inspect" &&
+              document.format === "json" &&
+              jsonTableSources.length === 0 && (
+                <p className="note-banner" role="note">
+                  You can read this file, but not convert it to CSV. That needs
+                  a list of objects, and this file has none.
+                </p>
+              )}
+
+            {document.mode === "source" ? (
+              <div className="viewer source-viewer">
+                <LargeTextView
+                  content={document.sourceText ?? ""}
+                  label="Original JSON text"
+                />
+              </div>
+            ) : (
+              <div className="workspace-body">
+                <div className="viewer">
+                  <div className="tool-row">
+                    <label className="search-box">
+                      <Search size={18} aria-hidden="true" />
+                      <input
+                        aria-label="Search this file"
+                        ref={searchInputRef}
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        aria-keyshortcuts="Control+F Meta+F Escape"
+                        placeholder={
+                          document.format === "json"
+                            ? "Search names and values"
+                            : "Search rows"
+                        }
+                      />
+                      <span className="search-count" aria-live="polite">
+                        {query && searchCount}
+                      </span>
+                      {query && (
+                        <button
+                          type="button"
+                          className="clear-search"
+                          onClick={clearSearch}
+                          aria-label="Clear search"
+                        >
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      )}
+                    </label>
+                    {document.format === "csv" && (
+                      <label>
+                        <span className="sr-only">Filter column</span>
+                        <select
+                          value={JSON.stringify(filterColumn)}
+                          onChange={(e) =>
+                            setFilterColumn(JSON.parse(e.target.value))
+                          }
+                        >
+                          <option value="null">All columns</option>
+                          {document.columns?.map((column) => (
+                            <option key={column} value={JSON.stringify(column)}>
+                              {column}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {document.format === "json" && (
+                      <div
+                        className="segmented"
+                        role="group"
+                        aria-label="JSON view"
+                        data-view={preferences.jsonView}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={preferences.jsonView === "tree"}
+                          onClick={() =>
+                            setPreferences((current) => ({
+                              ...current,
+                              jsonView: "tree",
+                            }))
+                          }
+                        >
+                          Tree
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={preferences.jsonView === "raw"}
+                          onClick={() =>
+                            setPreferences((current) => ({
+                              ...current,
+                              jsonView: "raw",
+                            }))
+                          }
+                        >
+                          Raw
+                        </button>
+                      </div>
+                    )}
+                    {document.format === "json" &&
+                      preferences.jsonView === "tree" && (
+                        <button
+                          type="button"
+                          className={`quiet ${preferences.showJsonPaths ? "is-on" : ""}`}
+                          aria-pressed={preferences.showJsonPaths}
+                          onClick={() =>
+                            setPreferences((current) => ({
+                              ...current,
+                              showJsonPaths: !current.showJsonPaths,
+                            }))
+                          }
+                        >
+                          Show paths
+                        </button>
+                      )}
+                    {document.format === "json" && (
+                      <button
+                        type="button"
+                        className="quiet"
+                        onClick={copyJson}
+                      >
+                        {copyState === "copied" ? (
+                          <Check size={15} />
+                        ) : (
+                          <Clipboard size={15} />
+                        )}{" "}
+                        <MorphText>
+                          {copyState === "copied"
+                            ? "Copied"
+                            : copyState === "failed"
+                              ? "Copy failed"
+                              : "Copy formatted"}
+                        </MorphText>
+                      </button>
+                    )}
+                    {document.format === "json" &&
+                      preferences.jsonView === "raw" && (
+                        <button
+                          type="button"
+                          className="quiet"
+                          onClick={downloadFormatted}
+                        >
+                          <Download size={15} /> Download formatted
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      className="quiet"
+                      onClick={downloadOriginal}
+                    >
+                      <Download size={15} /> Download original
+                    </button>
+                  </div>
+                  <div className="data-pane">
+                    {document.format === "json" ? (
+                      <div className="json-views">
+                        <div
+                          className={`json-view ${preferences.jsonView === "tree" ? "is-active" : ""}`}
+                          aria-hidden={preferences.jsonView !== "tree"}
+                          inert={preferences.jsonView !== "tree"}
+                        >
+                          <JsonTree
+                            value={document.json!}
+                            onSelect={(path, value) =>
+                              setSelection({ path, value })
+                            }
+                            selectedPath={selection?.path ?? "$"}
+                            search={jsonSearchPending ? "" : workerQuery}
+                            showPaths={preferences.showJsonPaths}
+                            exactPaths={jsonSearch.exactPaths}
+                            branchPaths={jsonSearch.branchPaths}
+                          />
+                        </div>
+                        <div
+                          className={`json-view ${preferences.jsonView === "raw" ? "is-active" : ""}`}
+                          aria-hidden={preferences.jsonView !== "raw"}
+                          inert={preferences.jsonView !== "raw"}
+                        >
+                          <LargeTextView
+                            content={formattedJson}
+                            label="Formatted raw JSON"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <CsvTable
+                        columns={document.columns ?? []}
+                        search={workerQuery}
+                        searchColumn={filterColumn}
+                        rows={csvView.rows}
+                        total={csvView.total}
+                        sort={sort}
+                        pageSize={CSV_PAGE_SIZE}
+                        onSort={cycleSort}
+                        onShowMore={showMoreCsvRows}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <ProfilePanel key={document.format} className="profile-panel">
+                  <summary>
+                    {document.format === "json" ? "Selected field" : "Columns"}
+                    <ChevronDown size={18} aria-hidden="true" />
+                  </summary>
+                  {document.format === "json" ? (
+                    <SelectionDetails
+                      key={selection?.path ?? "$"}
+                      selection={
+                        selection ?? { path: "$", value: document.json! }
                       }
                     />
-                    <span className="search-count" aria-live="polite">
-                      {query && searchCount}
-                    </span>
-                    {query && (
-                      <button
-                        type="button"
-                        className="clear-search"
-                        onClick={clearSearch}
-                        aria-label="Clear search"
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    )}
-                  </label>
-                  {document.format === "csv" && (
-                    <label>
-                      <span className="sr-only">Filter column</span>
-                      <select
-                        value={JSON.stringify(filterColumn)}
-                        onChange={(e) =>
-                          setFilterColumn(JSON.parse(e.target.value))
-                        }
-                      >
-                        <option value="null">All columns</option>
-                        {document.columns?.map((column) => (
-                          <option key={column} value={JSON.stringify(column)}>
-                            {column}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {document.format === "json" && (
-                    <div
-                      className="segmented"
-                      role="group"
-                      aria-label="JSON view"
-                      data-view={preferences.jsonView}
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={preferences.jsonView === "tree"}
-                        onClick={() =>
-                          setPreferences((current) => ({
-                            ...current,
-                            jsonView: "tree",
-                          }))
-                        }
-                      >
-                        Tree
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={preferences.jsonView === "raw"}
-                        onClick={() =>
-                          setPreferences((current) => ({
-                            ...current,
-                            jsonView: "raw",
-                          }))
-                        }
-                      >
-                        Raw
-                      </button>
-                    </div>
-                  )}
-                  {document.format === "json" &&
-                    preferences.jsonView === "tree" && (
-                      <button
-                        type="button"
-                        className={`quiet ${preferences.showJsonPaths ? "is-on" : ""}`}
-                        aria-pressed={preferences.showJsonPaths}
-                        onClick={() =>
-                          setPreferences((current) => ({
-                            ...current,
-                            showJsonPaths: !current.showJsonPaths,
-                          }))
-                        }
-                      >
-                        Show paths
-                      </button>
-                    )}
-                  {document.format === "json" && (
-                    <button type="button" className="quiet" onClick={copyJson}>
-                      {copyState === "copied" ? (
-                        <Check size={15} />
-                      ) : (
-                        <Clipboard size={15} />
-                      )}{" "}
-                      <MorphText>
-                        {copyState === "copied"
-                          ? "Copied"
-                          : copyState === "failed"
-                            ? "Copy failed"
-                            : "Copy"}
-                      </MorphText>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={downloadOriginal}
-                  >
-                    <Download size={15} /> Download
-                  </button>
-                </div>
-                <div className="data-pane">
-                  {document.format === "json" ? (
-                    <div className="json-views">
-                      <div
-                        className={`json-view ${preferences.jsonView === "tree" ? "is-active" : ""}`}
-                        aria-hidden={preferences.jsonView !== "tree"}
-                        inert={preferences.jsonView !== "tree"}
-                      >
-                        <JsonTree
-                          value={document.json!}
-                          onSelect={(path, value) =>
-                            setSelection({ path, value })
-                          }
-                          selectedPath={selection?.path ?? "$"}
-                          search={jsonSearchPending ? "" : workerQuery}
-                          showPaths={preferences.showJsonPaths}
-                          exactPaths={jsonSearch.exactPaths}
-                          branchPaths={jsonSearch.branchPaths}
-                        />
-                      </div>
-                      <div
-                        className={`json-view ${preferences.jsonView === "raw" ? "is-active" : ""}`}
-                        aria-hidden={preferences.jsonView !== "raw"}
-                        inert={preferences.jsonView !== "raw"}
-                      >
-                        <LargeTextView
-                          content={formattedJson}
-                          label="Formatted raw JSON"
-                        />
-                      </div>
-                    </div>
                   ) : (
-                    <CsvTable
-                      columns={document.columns ?? []}
-                      search={workerQuery}
-                      searchColumn={filterColumn}
-                      rows={csvView.rows}
-                      total={csvView.total}
-                      sort={sort}
-                      pageSize={CSV_PAGE_SIZE}
-                      onSort={cycleSort}
-                      onShowMore={showMoreCsvRows}
-                    />
+                    <div className="selection-details">
+                      <p>{csvFindings(csvInsights)}</p>
+                      {csvInsights?.columns.map((column) => (
+                        <div className="column-profile" key={column.name}>
+                          <strong>{column.name}</strong>
+                          <span>{columnSummary(column)}</span>
+                        </div>
+                      ))}
+                    </div>
                   )}
-                </div>
+                </ProfilePanel>
               </div>
-
-              <ProfilePanel key={document.format} className="profile-panel">
-                <summary>
-                  {document.format === "json" ? "Selected field" : "Columns"}
-                  <ChevronDown size={18} aria-hidden="true" />
-                </summary>
-                {document.format === "json" ? (
-                  <SelectionDetails
-                    key={selection?.path ?? "$"}
-                    selection={
-                      selection ?? { path: "$", value: document.json! }
-                    }
-                  />
-                ) : (
-                  <div className="selection-details">
-                    <p>{csvFindings(csvInsights)}</p>
-                    {csvInsights?.columns.map((column) => (
-                      <div className="column-profile" key={column.name}>
-                        <strong>{column.name}</strong>
-                        <span>{columnSummary(column)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </ProfilePanel>
-            </div>
+            )}
           </section>
         )}
 

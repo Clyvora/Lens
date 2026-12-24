@@ -147,4 +147,77 @@ describe("audit worker regressions", () => {
       ]),
     );
   });
+
+  const send = (request: Record<string, unknown>) => {
+    handler({ data: { id: 1, ...request } });
+    return response as { data: any; ok?: boolean; error?: string };
+  };
+  const parse = (content: string | ArrayBuffer, filename = "data.json") =>
+    send({ type: "parse", filename, content });
+  const convert = (sourceFormat: "json" | "csv") =>
+    send({
+      type: "convert",
+      sourceFormat,
+      exportScope: "all",
+      query: "",
+      column: null,
+      sort: null,
+      delimiter: ",",
+      newline: "\n",
+      nestedMode: "stringify",
+      protectFormulas: true,
+      jsonTableSource: "$",
+      inferCsvTypes: true,
+      csvEmptyMode: "empty",
+    });
+
+  it.each(["9007199254740993", "-9007199254740993", "1e400"])(
+    "only returns the original text for JSON with %s",
+    (number) => {
+      const content = `[\r\n    {"id": ${number}}\r\n]\r\n`;
+      const bytes = new TextEncoder().encode(content);
+      expect(parse(bytes.buffer).data).toEqual({
+        format: "json",
+        mode: "source",
+        sourceText: content,
+        itemCount: 1,
+        issues: [],
+      });
+      expect(convert("json").ok).toBe(false);
+      expect(send({ type: "searchJson", query: "9" }).ok).toBe(false);
+    },
+  );
+
+  it("keeps the normal workflow for safe numbers and quoted IDs", () => {
+    const { data } = parse(
+      '[{"id":"9007199254740993","max":9007199254740991,"n":42,"d":0.25}]',
+    );
+    expect(data).toMatchObject({ format: "json", mode: "inspect" });
+    expect(data.sourceText).toBeUndefined();
+    expect(convert("json").data.preview).toBe(
+      "id,max,n,d\n9007199254740993,9007199254740991,42,0.25",
+    );
+  });
+
+  it("never converts an earlier document after a risky, broken or empty one", () => {
+    for (const next of ['[{"id":9007199254740993}]', '[{"id":1},,]', "  "]) {
+      expect(parse('[{"name":"Ada"}]').data.mode).toBe("inspect");
+      expect(convert("json").ok).toBe(true);
+      parse(next);
+      expect(convert("json").ok).toBe(false);
+
+      expect(parse("name\nAda,1", "data.csv").data.format).toBe("csv");
+      parse(next);
+      expect(convert("csv").ok).toBe(false);
+    }
+  });
+
+  it("recovers when switching from risky JSON to JSON and then CSV", () => {
+    expect(parse('[{"id":9007199254740993}]').data.mode).toBe("source");
+    expect(parse('[{"id":7}]').data.mode).toBe("inspect");
+    expect(convert("json").data.preview).toBe("id\n7");
+    expect(parse("id,name\n8,Ada", "data.csv").data.mode).toBe("inspect");
+    expect(convert("csv").data.preview).toContain('"id": 8');
+    expect(convert("json").ok).toBe(false);
+  });
 });
