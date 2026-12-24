@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 
 interface SortSpec {
   column: string;
@@ -12,8 +12,24 @@ interface CsvTableProps {
   total: number;
   sort: SortSpec | null;
   pageSize: number;
+  search: string;
+  searchColumn: string | null;
   onSort: (column: string) => void;
   onShowMore: () => void;
+}
+
+/** Marks the first place a cell matches the search. */
+function Highlight({ text, search }: { text: string; search: string }) {
+  const start = search ? text.toLowerCase().indexOf(search.toLowerCase()) : -1;
+  if (start < 0) return text;
+  const end = start + search.length;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark>{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  );
 }
 
 export const CsvTable = memo(function CsvTable({
@@ -22,6 +38,8 @@ export const CsvTable = memo(function CsvTable({
   total,
   sort,
   pageSize,
+  search,
+  searchColumn,
   onSort,
   onShowMore,
 }: CsvTableProps) {
@@ -43,14 +61,8 @@ export const CsvTable = memo(function CsvTable({
               >
                 <button type="button" onClick={() => onSort(column)}>
                   {column}
-                  {sort?.column === column ? (
-                    sort.direction === "asc" ? (
-                      <ArrowUp size={13} />
-                    ) : (
-                      <ArrowDown size={13} />
-                    )
-                  ) : (
-                    <span className="sort-placeholder" />
+                  {sort?.column === column && (
+                    <ArrowUp size={15} aria-hidden="true" />
                   )}
                 </button>
               </th>
@@ -65,9 +77,9 @@ export const CsvTable = memo(function CsvTable({
                   {columns.map((column) => (
                     <td key={column}>
                       {row[column] === "" || row[column] == null ? (
-                        <span className="empty-cell" aria-label="Empty cell">
-                          —
-                        </span>
+                        <span className="empty-cell">empty</span>
+                      ) : searchColumn === null || searchColumn === column ? (
+                        <Highlight text={row[column]} search={search.trim()} />
                       ) : (
                         row[column]
                       )}
@@ -93,7 +105,7 @@ export const CsvTable = memo(function CsvTable({
           ) : (
             <tr>
               <td className="no-results" colSpan={columns.length || 1}>
-                No rows match this search.
+                Nothing found. Try another word or search all columns.
               </td>
             </tr>
           )}

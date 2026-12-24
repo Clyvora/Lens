@@ -1,17 +1,5 @@
 import { useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
-
-export function AppHeader(props: ComponentProps<"header">) {
-  return <header {...props} />;
-}
-
-export function IntakeSurface(props: ComponentProps<"div">) {
-  return <div {...props} />;
-}
-
-export function DocumentToolbar({ children }: { children: ReactNode }) {
-  return <div className="toolbar-shell">{children}</div>;
-}
+import type { ComponentProps } from "react";
 
 export function ProfilePanel(props: ComponentProps<"details">) {
   const [open, setOpen] = useState(true);

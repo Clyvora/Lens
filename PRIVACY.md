@@ -18,7 +18,7 @@ Clyvora Lens does not include:
 - external APIs or AI services; or
 - logging of file contents.
 
-The app stores conversion preferences in the browser's `localStorage`. Those preferences contain settings such as delimiter and line-ending choices, not file contents. They can be removed by clearing site data in the browser.
+The app stores conversion preferences and the chosen theme in the browser's `localStorage`. They contain settings such as delimiter and line-ending choices, not file contents. They can be removed by clearing site data in the browser.
 
 ## Anonymous website analytics
 

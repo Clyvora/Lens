@@ -12,32 +12,21 @@ export function SelectionDetails({ selection }: { selection: DataSelection }) {
   const { value, path } = selection;
   const type =
     value === null
-      ? "Null"
+      ? "Empty (null)"
       : Array.isArray(value)
-        ? "Array"
+        ? "List"
         : typeof value === "object"
           ? "Object"
           : typeof value === "string"
             ? "Text"
             : typeof value === "number"
               ? "Number"
-              : "Boolean";
+              : "True or false";
   const count = Array.isArray(value)
     ? value.length
     : value && typeof value === "object"
       ? Object.keys(value).length
       : null;
-  const description = Array.isArray(value)
-    ? `A list of ${count} ${count === 1 ? "item" : "items"}. Expand an item to see what it contains.`
-    : value && typeof value === "object"
-      ? `An object with ${count} ${count === 1 ? "field" : "fields"}. Each field has a name and a value.`
-      : type === "Text"
-        ? "A text value. Quotes mark the start and end of the text."
-        : type === "Boolean"
-          ? "A true or false value, often used for a yes or no answer."
-          : type === "Number"
-            ? "A numeric value that can be used in calculations."
-            : "An empty value. Null means no value was provided.";
   const preview = Array.isArray(value)
     ? (value[0] ?? [])
     : value && typeof value === "object"
@@ -55,7 +44,6 @@ export function SelectionDetails({ selection }: { selection: DataSelection }) {
   }
   return (
     <div className="selection-details">
-      <p className="selection-description">{description}</p>
       <dl>
         <div>
           <dt>Type</dt>
@@ -63,7 +51,7 @@ export function SelectionDetails({ selection }: { selection: DataSelection }) {
         </div>
         {count !== null && (
           <div>
-            <dt>{type === "Array" ? "Items" : "Fields"}</dt>
+            <dt>{type === "List" ? "Items" : "Fields"}</dt>
             <dd>{count}</dd>
           </div>
         )}
@@ -85,13 +73,9 @@ export function SelectionDetails({ selection }: { selection: DataSelection }) {
       <span className="sr-only" aria-live="polite">
         {copied ? `${copied}${copied === "Copy failed" ? "" : " copied"}` : ""}
       </span>
-      <h3>{Array.isArray(value) ? "Preview · first item" : "Preview"}</h3>
       <pre className="selection-preview">
         {JSON.stringify(preview, null, 2)?.slice(0, 1600)}
       </pre>
-      <p className="selection-tip">
-        Select a field in the tree to take a closer look.
-      </p>
     </div>
   );
 }

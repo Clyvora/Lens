@@ -2,16 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <script src="/theme-init.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <title>Private JSON &amp; CSV Viewer and Converter | Clyvora Lens</title>
+    <title>JSON &amp; CSV viewer and converter | Clyvora Lens</title>
     <meta
       name="description"
-      content="Inspect, search, filter, and convert JSON and CSV files privately in your browser. Your files never leave this device."
+      content="Open a JSON or CSV file in your browser, search and sort it, and save it in the other format. Your files never leave your device."
     />
-    <meta name="theme-color" content="#0b0c0c" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#fbfaf7" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="/theme-init.js"></script>
+    <link rel="preload" href="/fonts/ClyvoraDisplay-Bold.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="application-name" content="Clyvora Lens" />
     <meta name="author" content="Clyvora" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
@@ -20,21 +21,21 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Clyvora Lens" />
     <meta property="og:url" content="https://www.lens.clyvora.tech/" />
-    <meta property="og:title" content="Private JSON &amp; CSV Viewer and Converter | Clyvora Lens" />
+    <meta property="og:title" content="JSON &amp; CSV viewer and converter | Clyvora Lens" />
     <meta
       property="og:description"
-      content="Inspect, search, filter, and convert JSON and CSV files locally in your browser. Your files never leave this device."
+      content="Open a JSON or CSV file in your browser, search and sort it, and save it in the other format. Your files never leave your device."
     />
     <meta property="og:image" content="https://www.lens.clyvora.tech/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Clyvora Lens" />
+    <meta property="og:image:alt" content="Clyvora Lens: read your data without squinting" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Private JSON &amp; CSV Viewer and Converter | Clyvora Lens" />
+    <meta name="twitter:title" content="JSON &amp; CSV viewer and converter | Clyvora Lens" />
     <meta
       name="twitter:description"
-      content="Inspect, search, filter, and convert JSON and CSV files locally in your browser. Your files never leave this device."
+      content="Open a JSON or CSV file in your browser, search and sort it, and save it in the other format. Your files never leave your device."
     />
     <meta name="twitter:image" content="https://www.lens.clyvora.tech/social-card.png" />
 
@@ -54,7 +55,7 @@
             "@id": "https://www.lens.clyvora.tech/#app",
             "name": "Clyvora Lens",
             "url": "https://www.lens.clyvora.tech/",
-            "description": "A free, source-available, local-first workbench for inspecting, searching, filtering, and converting JSON and CSV files in the browser.",
+            "description": "A free tool for reading, searching, sorting and converting JSON and CSV files in the browser.",
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Any operating system with a modern web browser",
             "browserRequirements": "Requires JavaScript and a modern web browser.",
@@ -74,12 +75,11 @@
     </script>
 
     <style>
-      [data-static-fallback] { box-sizing: border-box; min-height: 100vh; padding: 72px max(24px, calc((100vw - 960px) / 2)); color: #eeeae1; background: #0b0b0a; font: 16px/1.65 system-ui, sans-serif; }
-      [data-static-fallback] h1 { max-width: 800px; margin: 0 0 24px; font-size: clamp(42px, 7vw, 72px); line-height: 1.02; letter-spacing: -.05em; }
-      [data-static-fallback] h2 { margin-top: 48px; font-size: 27px; }
-      [data-static-fallback] p { max-width: 760px; color: #aaa8a1; }
-      [data-static-fallback] ul { display: grid; max-width: 760px; gap: 12px; padding-left: 20px; color: #c7c4bc; }
-      [data-static-fallback] a { color: #eeeae1; }
+      [data-static-fallback] { box-sizing: border-box; min-height: 100vh; padding: 72px max(24px, calc((100vw - 960px) / 2)); color: #252622; background: #fbfaf7; font: 17px/1.65 system-ui, sans-serif; }
+      [data-static-fallback] h1 { max-width: 800px; margin: 0 0 24px; font: 700 clamp(42px, 7vw, 72px)/1.06 "Clyvora Display", "Segoe UI", sans-serif; }
+      [data-static-fallback] p, [data-static-fallback] ul { max-width: 680px; }
+      [data-theme="dark"] [data-static-fallback] { color: #f3f2eb; background: #171816; }
+      [data-static-fallback] a { color: inherit; }
     </style>
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -88,17 +88,15 @@
   <body>
     <div id="root">
       <main data-static-fallback>
-        <h1>Private JSON and CSV viewer, inspector, and converter.</h1>
-        <p>Clyvora Lens lets you open, inspect, search, filter, sort, and convert structured data locally in your browser. Selected JSON and CSV files never leave your device.</p>
-        <h2>JSON and CSV tools</h2>
+        <h1>Read your data without squinting.</h1>
+        <p>Clyvora Lens opens JSON and CSV files in your browser. You can search a file, sort it, and save it in the other format. Your files never leave your device.</p>
         <ul>
-          <li>Explore JSON as a collapsible tree or formatted text.</li>
-          <li>Search JSON keys and values and copy paths or subtrees.</li>
-          <li>Search, filter, profile, and sort CSV rows.</li>
-          <li>Convert JSON to CSV or CSV to JSON with configurable options.</li>
-          <li>Process large files away from the main browser interface.</li>
+          <li>Read JSON as a tree you can fold, or as formatted text.</li>
+          <li>Search names and values, and copy a value or its path.</li>
+          <li>Search, filter and sort the rows of a CSV file.</li>
+          <li>Convert JSON to CSV, or CSV to JSON.</li>
         </ul>
-        <p><a href="https://www.clyvora.tech/about/">About Clyvora Technologies</a> · <a href="https://github.com/Clyvora/Lens">Clyvora Lens source code</a></p>
+        <p><a href="https://www.clyvora.tech/about/">About Clyvora</a> <a href="https://github.com/Clyvora/Lens">Source code</a></p>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>

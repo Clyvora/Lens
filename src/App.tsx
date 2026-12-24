@@ -1,14 +1,12 @@
 import {
-  AppHeader,
-  IntakeSurface,
-  DocumentToolbar,
   ProfilePanel,
   PasteDialog,
   ConversionDialog,
 } from "./components/Workbench";
+import { StartScreen } from "./components/StartScreen";
+import { ThemeToggle } from "./ThemeToggle";
 import { MorphText } from "./MorphText";
 import { ChoiceGroup } from "./ChoiceGroup";
-import { FileSidebar } from "./components/FileSidebar";
 import { SelectionDetails } from "./components/SelectionDetails";
 import type { DataSelection } from "./components/SelectionDetails";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -19,13 +17,8 @@ import {
   Clipboard,
   ClipboardPaste,
   Download,
-  ExternalLink,
-  FileJson2,
-  FileSpreadsheet,
   FolderOpen,
-  RotateCcw,
   Search,
-  Settings2,
   X,
 } from "lucide-react";
 import { CsvTable } from "./components/CsvTable";
@@ -76,11 +69,11 @@ const JSON_EXAMPLE = `[
   { "name": "Margaret", "city": "Chicago", "active": true, "skills": ["Research"] }
 ]`;
 
-const CSV_EXAMPLE = `name,category,status,notes
-Atlas,Design,Active,"Grid, orbit, and type"
-Beacon,Research,Paused,"Said ""keep it local"""
-Morrow,Engineering,Active,
-Lumen,Operations,Review,"Ready for inspection"`;
+const CSV_EXAMPLE = `name,category,status,hours,notes
+Atlas,Design,Active,42,"Posters, flyers, and menus"
+Beacon,Research,Paused,17,"Client said ""after the summer"""
+Morrow,Engineering,Active,63,
+Lumen,Operations,Review,8,Waiting for the final numbers`;
 
 const LARGE_FILE_WARNING_BYTES = 10 * 1024 * 1024;
 const DESKTOP_FILE_LIMIT_BYTES = 25 * 1024 * 1024;
@@ -163,7 +156,38 @@ function fileLimitBytes() {
 }
 
 function fileLimitMessage(limit: number) {
-  return `This file is larger than Lens's ${humanSize(limit)} safety limit for this device.`;
+  return `This file is too big to open here. The limit on this device is ${humanSize(limit)}.`;
+}
+
+const count = (value: number, one: string, many: string) =>
+  `${value.toLocaleString()} ${value === 1 ? one : many}`;
+
+function fileSummary(document: DocumentState) {
+  const contents =
+    document.format === "csv"
+      ? `${count(document.itemCount, "row", "rows")} and ${count(document.columns?.length ?? 0, "column", "columns")}`
+      : count(document.itemCount, "item", "items");
+  return `${document.format.toUpperCase()} file with ${contents}, ${humanSize(document.size)}`;
+}
+
+function csvFindings(insights: DocumentState["csvInsights"] | null) {
+  const found = [
+    insights?.totalEmptyCells &&
+      count(insights.totalEmptyCells, "empty cell", "empty cells"),
+    insights?.duplicateRows &&
+      count(insights.duplicateRows, "duplicate row", "duplicate rows"),
+  ].filter(Boolean);
+  return found.length
+    ? `This table has ${found.join(" and ")}.`
+    : "No empty cells or duplicate rows.";
+}
+
+function columnSummary(column: CsvColumnInsight) {
+  const type = column.type[0].toUpperCase() + column.type.slice(1);
+  const empty = column.emptyCount
+    ? `, ${column.emptyCount.toLocaleString()} empty`
+    : "";
+  return `${type}, ${count(column.uniqueCount, "different value", "different values")}${empty}`;
 }
 
 const LargeTextView = memo(function LargeTextView({
@@ -408,7 +432,7 @@ function App() {
     setDocument(null);
     setConversionBusy(false);
     resetInspectionState();
-    setProcessing("Inspecting locally…");
+    setProcessing("Opening your file…");
     setError("");
     try {
       const payload = await dataWorker.request<ParsedDocumentPayload>(
@@ -449,7 +473,7 @@ function App() {
 
   const readFile = async (file: File) => {
     if (!/\.(json|csv)$/i.test(file.name)) {
-      setError("Unsupported file type. Choose a .json or .csv file.");
+      setError("Lens can only open .json and .csv files.");
       return;
     }
     const limit = fileLimitBytes();
@@ -464,7 +488,7 @@ function App() {
     }
     setDocument(null);
     resetInspectionState();
-    setProcessing("Reading file…");
+    setProcessing("Opening your file…");
     const readRequestId = ++readRequestRef.current;
     try {
       const buffer = await file.arrayBuffer();
@@ -473,7 +497,9 @@ function App() {
     } catch {
       if (readRequestId !== readRequestRef.current) return;
       setProcessing("");
-      setError("The file could not be read. It may be unavailable or damaged.");
+      setError(
+        "Your browser could not read this file. Check that it still exists, then try again.",
+      );
     }
   };
 
@@ -483,13 +509,47 @@ function App() {
     event.target.value = "";
   };
 
+  const hasFiles = (event: DragEvent) =>
+    event.dataTransfer.types.includes("Files");
+
+  const onDragEnter = (event: DragEvent) => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    if (!anyModalOpen) setDragging(true);
+  };
+
+  // Always claim dragged files, or the browser leaves the page to show them.
+  const onDragOver = (event: DragEvent) => {
+    if (hasFiles(event)) event.preventDefault();
+  };
+
+  const onDragLeave = (event: DragEvent) => {
+    if (!hasFiles(event)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  };
+
   const onDrop = (event: DragEvent) => {
+    if (!hasFiles(event)) return;
     event.preventDefault();
     dragDepthRef.current = 0;
     setDragging(false);
     const file = event.dataTransfer.files[0];
-    if (file) readFile(file);
+    if (file && !anyModalOpen) void readFile(file);
   };
+
+  const openPaste = () => {
+    setPasteError("");
+    setPasteIssue(undefined);
+    setPasteOpen(true);
+  };
+
+  const openExample = (format: Format) =>
+    void loadContent(
+      format === "json" ? "people.json" : "projects.csv",
+      format === "json" ? JSON_EXAMPLE : CSV_EXAMPLE,
+    );
 
   const inspectPastedData = async () => {
     const trimmed = pasteValue.trim();
@@ -529,7 +589,9 @@ function App() {
       pasteWorker.dispose();
       if (attempt !== pasteAttemptRef.current) return;
       setPasteError(
-        cause instanceof Error ? cause.message : "Could not inspect this data.",
+        cause instanceof Error
+          ? cause.message
+          : "Lens could not read this data.",
       );
       setPasteIssue((cause as { issue?: ParseIssue }).issue);
     } finally {
@@ -623,9 +685,7 @@ function App() {
   );
 
   const formattedJson = document?.formattedJson ?? "";
-  const itemCount = document?.itemCount ?? 0;
   const csvInsights = document?.csvInsights ?? null;
-  const jsonInsights = document?.jsonInsights ?? null;
   const jsonTableSources = document?.jsonTableSources ?? [];
   const csvIssueSummary = useMemo(() => {
     if (document?.format !== "csv" || !document.issues?.length) return [];
@@ -638,6 +698,12 @@ function App() {
     }
     return [...grouped.values()];
   }, [document]);
+
+  const searchCount = searchPending
+    ? "Searching…"
+    : document?.format === "csv"
+      ? count(csvView.total, "row", "rows")
+      : count(jsonSearch.matches, "match", "matches");
 
   const copyJson = async () => {
     try {
@@ -713,209 +779,103 @@ function App() {
   };
 
   return (
-    <main className={document ? "document-open" : ""}>
+    <main
+      className={document ? "document-open" : ""}
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <div className="app-surface" inert={anyModalOpen}>
         <input
           ref={inputRef}
           className="sr-only"
           type="file"
           accept=".json,.csv,application/json,text/csv"
+          aria-label="Choose a JSON or CSV file"
           onChange={onFile}
           tabIndex={-1}
         />
-        <AppHeader className="topbar">
+        <header className="topbar">
           <a
             href={document ? "#workspace" : "#top"}
             className="brand"
-            aria-label="Clyvora Lens home"
+            aria-label="Clyvora Lens"
           >
-            <img
-              src="/app-icon.webp"
-              alt=""
-              width="32"
-              height="32"
-              decoding="async"
-            />
-            <span>Clyvora Lens</span>
+            <span className="brand-tile">
+              <img src="/lens-mark.svg" alt="" width="34" height="34" />
+            </span>
+            Lens
           </a>
-          <nav className="site-nav" aria-label="Clyvora sites">
-            <a href="https://www.convert.clyvora.tech">Clyvora Convert</a>
-            <a href="https://www.clyvora.tech">Clyvora</a>
-            <span className="header-local">Files stay on this device</span>
+          <nav aria-label="Clyvora">
+            <a href="https://www.clyvora.tech/#apps">More from Clyvora</a>
           </nav>
-        </AppHeader>
-        <FileSidebar
-          name={document?.name}
-          format={document?.format}
-          size={document ? humanSize(document.size) : undefined}
-          onOpen={() => inputRef.current?.click()}
-          onPaste={() => {
-            setPasteError("");
-            setPasteIssue(undefined);
-            setPasteOpen(true);
-          }}
-          onExample={(format) => {
-            void loadContent(
-              format === "json" ? "people.json" : "projects.csv",
-              format === "json" ? JSON_EXAMPLE : CSV_EXAMPLE,
-            );
-          }}
-        />
+          <ThemeToggle />
+        </header>
 
-        {!document && (
-          <section id="top" className="intro" aria-labelledby="page-title">
-            <div className="entry-heading">
-              <p className="eyebrow">YOUR FILE WORKSPACE</p>
-              <h1 id="page-title">A closer look at your data.</h1>
-              <p className="lede">
-                Open a JSON or CSV file to explore what’s inside. Find a value,
-                understand its structure, or save it in another format.
-              </p>
-              <ol className="getting-started">
-                <li>
-                  <span>1</span>
-                  <div>
-                    <strong>Open your file</strong>
-                    <p>Choose a file, drop it here, or paste your data.</p>
-                  </div>
-                </li>
-                <li>
-                  <span>2</span>
-                  <div>
-                    <strong>Take a look around</strong>
-                    <p>Expand fields, search values, and sort rows.</p>
-                  </div>
-                </li>
-                <li>
-                  <span>3</span>
-                  <div>
-                    <strong>Save a copy</strong>
-                    <p>Export as JSON or CSV. Your original stays unchanged.</p>
-                  </div>
-                </li>
-              </ol>
-            </div>
-            <IntakeSurface
-              className={`drop-zone ${dragging ? "is-dragging" : ""}`}
-              onDragEnter={(event) => {
-                event.preventDefault();
-                dragDepthRef.current += 1;
-                setDragging(true);
-              }}
-              onDragOver={(event) => {
-                event.preventDefault();
-              }}
-              onDragLeave={() => {
-                dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-                if (dragDepthRef.current === 0) setDragging(false);
-              }}
-              onDrop={onDrop}
-              aria-label="Drop a JSON or CSV file here, or use the Choose file button"
-            >
-              <div className="drop-icon">
-                <FolderOpen size={26} aria-hidden="true" />
-              </div>
+        {!document && !processing && (
+          <StartScreen
+            error={error}
+            onDismissError={() => setError("")}
+            onOpen={() => inputRef.current?.click()}
+            onPaste={openPaste}
+            onExample={openExample}
+          />
+        )}
+
+        {processing && (
+          <div className="loading" role="status">
+            <span className="loading-lens">
+              <img src="/lens-mark.svg" alt="" />
+            </span>
+            {processing}
+            <button type="button" className="quiet" onClick={closeDocument}>
+              Cancel
+            </button>
+          </div>
+        )}
+
+        {document && (
+          <section
+            id="workspace"
+            className="workspace"
+            aria-labelledby="workspace-title"
+          >
+            <div className="file-head">
               <div>
-                <strong>Drop a file to inspect</strong>
-                <span>JSON or CSV · processed locally</span>
+                <h1 id="workspace-title">{document.name}</h1>
+                <p>{fileSummary(document)}</p>
               </div>
-              <div className="drop-actions">
+              <div className="file-actions">
+                <button
+                  type="button"
+                  className="quiet"
+                  aria-keyshortcuts="Control+O Meta+O"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  <FolderOpen size={17} aria-hidden="true" /> Open
+                </button>
+                <button type="button" className="quiet" onClick={openPaste}>
+                  <ClipboardPaste size={17} aria-hidden="true" /> Paste
+                </button>
+                <button type="button" className="quiet" onClick={closeDocument}>
+                  <X size={17} aria-hidden="true" /> Close
+                </button>
                 <button
                   type="button"
                   className="primary"
-                  aria-keyshortcuts="Control+O Meta+O"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    inputRef.current?.click();
-                  }}
+                  onClick={() => convert()}
+                  disabled={
+                    conversionBusy ||
+                    searchPending ||
+                    (document.format === "json" && !jsonTableSource)
+                  }
                 >
-                  Open file
-                </button>
-                <button
-                  type="button"
-                  className="secondary-action"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setPasteError("");
-                    setPasteIssue(undefined);
-                    setPasteOpen(true);
-                  }}
-                >
-                  <ClipboardPaste size={15} aria-hidden="true" /> Paste data
+                  {conversionBusy
+                    ? "Converting…"
+                    : `Convert to ${document.format === "json" ? "CSV" : "JSON"}`}
                 </button>
               </div>
-              <div className="example-row">
-                <span>Or start with</span>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    loadContent("example.json", JSON_EXAMPLE);
-                  }}
-                >
-                  <FileJson2 size={14} /> JSON example
-                </button>
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    loadContent("example.csv", CSV_EXAMPLE);
-                  }}
-                >
-                  <FileSpreadsheet size={14} /> CSV example
-                </button>
-              </div>
-              <p className="shortcut-hint">
-                <kbd>Ctrl</kbd> <span>+</span> <kbd>O</kbd> opens a file
-              </p>
-            </IntakeSurface>
-          </section>
-        )}
-
-        {(document || error || processing) && (
-          <section
-            id="workspace"
-            className={`workspace ${document ? "has-document" : ""}`}
-            aria-labelledby="workspace-title"
-          >
-            <div className="workspace-head">
-              <div>
-                <p className="eyebrow">
-                  Current file <span className="breadcrumb-separator">/</span>{" "}
-                  root
-                </p>
-                <h2 id="workspace-title">
-                  {document ? document.name : "Ready when you are"}
-                </h2>
-              </div>
-              {document && (
-                <div className="document-actions">
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => {
-                      setPasteError("");
-                      setPasteOpen(true);
-                    }}
-                  >
-                    <ClipboardPaste size={16} /> Paste
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={() => inputRef.current?.click()}
-                  >
-                    <FolderOpen size={16} /> Open
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet"
-                    onClick={closeDocument}
-                  >
-                    <X size={16} /> Close
-                  </button>
-                </div>
-              )}
             </div>
 
             {error && (
@@ -926,304 +886,161 @@ function App() {
                   onClick={() => setError("")}
                   aria-label="Dismiss error"
                 >
-                  <X size={16} />
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
             )}
 
-            {processing && (
-              <div
-                className="processing-banner"
-                role="status"
-                aria-live="polite"
-              >
-                <span className="processing-spinner" aria-hidden="true" />
-                <MorphText>{processing}</MorphText>
-                <small>Heavy work is running away from the interface.</small>
-                <button type="button" className="quiet" onClick={closeDocument}>
-                  Cancel
-                </button>
-              </div>
+            {csvIssueSummary.length > 0 && (
+              <details className="note-banner">
+                <summary>
+                  {document.issues?.length === 1
+                    ? "Lens found one problem in this file."
+                    : `Lens found ${document.issues?.length.toLocaleString()} problems in this file.`}
+                </summary>
+                {csvIssueSummary.map((issue) => (
+                  <p key={issue.message}>
+                    {issue.message}
+                    {issue.count > 1 &&
+                      ` This happens ${issue.count.toLocaleString()} times.`}
+                  </p>
+                ))}
+                <p>
+                  Missing cells are shown as empty, and values without a heading
+                  are left out.
+                </p>
+              </details>
             )}
 
-            {!document ? (
-              !processing ? (
-                <div className="empty-state">
-                  <div className="empty-glyph">
-                    <FileJson2 />
-                    <FileSpreadsheet />
-                  </div>
-                  <p>Your data will appear here without leaving this page.</p>
-                </div>
-              ) : null
-            ) : (
-              <>
-                <div className="file-strip" aria-label="File information">
-                  <div>
-                    <span>Format</span>
-                    <strong>{document.format.toUpperCase()}</strong>
-                  </div>
-                  <div>
-                    <span>Size</span>
-                    <strong>{humanSize(document.size)}</strong>
-                  </div>
-                  <div>
-                    <span>{document.format === "csv" ? "Rows" : "Items"}</span>
-                    <strong>{itemCount.toLocaleString()}</strong>
-                  </div>
+            {document.format === "json" && jsonTableSources.length === 0 && (
+              <p className="note-banner" role="note">
+                You can read this file, but not convert it to CSV. That needs a
+                list of objects, and this file has none.
+              </p>
+            )}
+
+            <div className="workspace-body">
+              <div className="viewer">
+                <div className="tool-row">
+                  <label className="search-box">
+                    <Search size={18} aria-hidden="true" />
+                    <input
+                      aria-label="Search this file"
+                      ref={searchInputRef}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      aria-keyshortcuts="Control+F Meta+F Escape"
+                      placeholder={
+                        document.format === "json"
+                          ? "Search names and values"
+                          : "Search rows"
+                      }
+                    />
+                    <span className="search-count" aria-live="polite">
+                      {query && searchCount}
+                    </span>
+                    {query && (
+                      <button
+                        type="button"
+                        className="clear-search"
+                        onClick={clearSearch}
+                        aria-label="Clear search"
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                  </label>
                   {document.format === "csv" && (
-                    <div>
-                      <span>Columns</span>
-                      <strong>{document.columns?.length}</strong>
+                    <label>
+                      <span className="sr-only">Filter column</span>
+                      <select
+                        value={JSON.stringify(filterColumn)}
+                        onChange={(e) =>
+                          setFilterColumn(JSON.parse(e.target.value))
+                        }
+                      >
+                        <option value="null">All columns</option>
+                        {document.columns?.map((column) => (
+                          <option key={column} value={JSON.stringify(column)}>
+                            {column}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {document.format === "json" && (
+                    <div
+                      className="segmented"
+                      role="group"
+                      aria-label="JSON view"
+                      data-view={preferences.jsonView}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={preferences.jsonView === "tree"}
+                        onClick={() =>
+                          setPreferences((current) => ({
+                            ...current,
+                            jsonView: "tree",
+                          }))
+                        }
+                      >
+                        Tree
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={preferences.jsonView === "raw"}
+                        onClick={() =>
+                          setPreferences((current) => ({
+                            ...current,
+                            jsonView: "raw",
+                          }))
+                        }
+                      >
+                        Raw
+                      </button>
                     </div>
+                  )}
+                  {document.format === "json" &&
+                    preferences.jsonView === "tree" && (
+                      <button
+                        type="button"
+                        className={`quiet ${preferences.showJsonPaths ? "is-on" : ""}`}
+                        aria-pressed={preferences.showJsonPaths}
+                        onClick={() =>
+                          setPreferences((current) => ({
+                            ...current,
+                            showJsonPaths: !current.showJsonPaths,
+                          }))
+                        }
+                      >
+                        Show paths
+                      </button>
+                    )}
+                  {document.format === "json" && (
+                    <button type="button" className="quiet" onClick={copyJson}>
+                      {copyState === "copied" ? (
+                        <Check size={15} />
+                      ) : (
+                        <Clipboard size={15} />
+                      )}{" "}
+                      <MorphText>
+                        {copyState === "copied"
+                          ? "Copied"
+                          : copyState === "failed"
+                            ? "Copy failed"
+                            : "Copy"}
+                      </MorphText>
+                    </button>
                   )}
                   <button
                     type="button"
-                    className="replace"
-                    onClick={() => inputRef.current?.click()}
+                    className="quiet"
+                    onClick={downloadOriginal}
                   >
-                    <RotateCcw size={15} /> Replace
+                    <Download size={15} /> Download
                   </button>
                 </div>
-
-                {csvIssueSummary.length > 0 && (
-                  <details className="quality-panel">
-                    <summary>
-                      <span>CSV quality notice</span>
-                      <strong>
-                        {document.issues?.length}{" "}
-                        {document.issues?.length === 1 ? "issue" : "issues"}
-                      </strong>
-                    </summary>
-                    <div className="quality-list">
-                      {csvIssueSummary.map((issue) => (
-                        <p key={issue.message}>
-                          <span>{issue.message}</span>
-                          {issue.count > 1 && <strong>×{issue.count}</strong>}
-                        </p>
-                      ))}
-                      <small>
-                        Lens kept the table usable by normalizing missing cells
-                        and ignoring values beyond the detected columns.
-                      </small>
-                    </div>
-                  </details>
-                )}
-
-                <ProfilePanel className="profile-panel">
-                  <summary>
-                    <span className="profile-title">About this selection</span>
-                  </summary>
-                  {document.format === "json" && (
-                    <SelectionDetails
-                      key={selection?.path ?? "$"}
-                      selection={
-                        selection ?? { path: "$", value: document.json! }
-                      }
-                    />
-                  )}
-                  {document.format === "csv" && (
-                    <div className="selection-details">
-                      <p className="selection-description">
-                        A table of {document.itemCount} rows and{" "}
-                        {document.columns?.length} columns. Click a column
-                        heading to sort. Search to find a row.
-                      </p>
-                      <h3>Columns in this file</h3>
-                      <div className="column-profiles">
-                        {csvInsights?.columns.map((column) => (
-                          <div className="column-profile" key={column.name}>
-                            <strong>{column.name}</strong>
-                            <span className="type-chip">{column.type}</span>
-                            <span>
-                              {column.emptyCount} empty · {column.uniqueCount}{" "}
-                              unique
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="selection-tip">
-                        CSV values are stored as text. You can choose how to
-                        handle types when exporting JSON.
-                      </p>
-                    </div>
-                  )}
-                  <details className="file-profile">
-                    <summary>File overview</summary>
-                    <div className="json-profile">
-                      {jsonInsights ? (
-                        <>
-                          <span>
-                            <strong>{jsonInsights.objects}</strong> objects
-                          </span>
-                          <span>
-                            <strong>{jsonInsights.arrays}</strong> arrays
-                          </span>
-                          <span>
-                            <strong>{jsonInsights.leafValues}</strong> values
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span>
-                            {csvInsights?.totalEmptyCells} empty cells
-                          </span>
-                          <span>
-                            {csvInsights?.duplicateRows} duplicate rows
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </details>
-                </ProfilePanel>
-
-                {document.format === "json" &&
-                  jsonTableSources.length === 0 && (
-                    <div className="conversion-hint" role="note">
-                      This JSON can be inspected, but CSV conversion needs at
-                      least one array containing objects. No convertible table
-                      was found.
-                    </div>
-                  )}
-
-                <DocumentToolbar>
-                  <div className="tool-row">
-                    <label className="search-box">
-                      <Search size={16} aria-hidden="true" />
-                      <span className="sr-only">Search contents</span>
-                      <input
-                        ref={searchInputRef}
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        aria-keyshortcuts="Control+F Meta+F Escape"
-                        placeholder={
-                          document.format === "json"
-                            ? "Search keys and values…"
-                            : "Search rows…"
-                        }
-                      />
-                      {query && (
-                        <button
-                          type="button"
-                          className="clear-search"
-                          onClick={clearSearch}
-                          aria-label="Clear search"
-                        >
-                          <X size={14} aria-hidden="true" />
-                        </button>
-                      )}
-                    </label>
-                    {document.format === "csv" && (
-                      <label className="select-box">
-                        <span className="sr-only">Filter column</span>
-                        <select
-                          value={JSON.stringify(filterColumn)}
-                          onChange={(e) =>
-                            setFilterColumn(JSON.parse(e.target.value))
-                          }
-                        >
-                          <option value="null">All columns</option>
-                          {document.columns?.map((column) => (
-                            <option key={column} value={JSON.stringify(column)}>
-                              {column}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown size={15} aria-hidden="true" />
-                      </label>
-                    )}
-                    {document.format === "json" && (
-                      <div
-                        className="segmented"
-                        role="group"
-                        aria-label="JSON view"
-                      >
-                        <button
-                          className={
-                            preferences.jsonView === "tree" ? "active" : ""
-                          }
-                          aria-pressed={preferences.jsonView === "tree"}
-                          onClick={() =>
-                            setPreferences((current) => ({
-                              ...current,
-                              jsonView: "tree",
-                            }))
-                          }
-                        >
-                          Tree
-                        </button>
-                        <button
-                          className={
-                            preferences.jsonView === "raw" ? "active" : ""
-                          }
-                          aria-pressed={preferences.jsonView === "raw"}
-                          onClick={() =>
-                            setPreferences((current) => ({
-                              ...current,
-                              jsonView: "raw",
-                            }))
-                          }
-                        >
-                          Raw
-                        </button>
-                      </div>
-                    )}
-                    {document.format === "json" &&
-                      preferences.jsonView === "tree" && (
-                        <button
-                          type="button"
-                          className={`quiet ${preferences.showJsonPaths ? "active-control" : ""}`}
-                          aria-pressed={preferences.showJsonPaths}
-                          onClick={() =>
-                            setPreferences((current) => ({
-                              ...current,
-                              showJsonPaths: !current.showJsonPaths,
-                            }))
-                          }
-                        >
-                          Paths
-                        </button>
-                      )}
-                    <div className="tool-actions">
-                      {document.format === "json" && (
-                        <button
-                          type="button"
-                          className="quiet"
-                          onClick={copyJson}
-                        >
-                          {copyState === "copied" ? (
-                            <Check size={15} />
-                          ) : (
-                            <Clipboard size={15} />
-                          )}{" "}
-                          <MorphText>
-                            {copyState === "copied"
-                              ? "Copied"
-                              : copyState === "failed"
-                                ? "Copy failed"
-                                : "Copy"}
-                          </MorphText>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="quiet"
-                        onClick={downloadOriginal}
-                      >
-                        <Download size={15} />{" "}
-                        {document.format === "json"
-                          ? "Formatted JSON"
-                          : "Original CSV"}
-                      </button>
-                    </div>
-                  </div>
-                </DocumentToolbar>
-                {document.format === "csv" && (
-                  <p className="scroll-hint">
-                    {csvView.total.toLocaleString()} rows · Click a heading to
-                    sort · Scroll sideways for more columns
-                  </p>
-                )}
                 <div className="data-pane">
                   {document.format === "json" ? (
                     <div className="json-views">
@@ -1258,6 +1075,8 @@ function App() {
                   ) : (
                     <CsvTable
                       columns={document.columns ?? []}
+                      search={workerQuery}
+                      searchColumn={filterColumn}
                       rows={csvView.rows}
                       total={csvView.total}
                       sort={sort}
@@ -1267,65 +1086,53 @@ function App() {
                     />
                   )}
                 </div>
-                {query && (
-                  <p className="result-note" aria-live="polite">
-                    {searchPending
-                      ? "Searching…"
-                      : document.format === "csv"
-                        ? `${csvView.total} matching ${csvView.total === 1 ? "row" : "rows"}`
-                        : `${jsonSearch.matches} matching ${jsonSearch.matches === 1 ? "value" : "values"}`}
-                  </p>
-                )}
-              </>
-            )}
-            {document && (
-              <div className="export-bar">
-                <span className="export-reassurance">
-                  ✓ Processed on this device
-                  <small>Your original file stays unchanged.</small>
-                </span>{" "}
-                <button
-                  type="button"
-                  className="primary compact"
-                  onClick={() => convert()}
-                  disabled={
-                    conversionBusy ||
-                    searchPending ||
-                    (document.format === "json" && !jsonTableSource)
-                  }
-                  title={
-                    document.format === "json" && !jsonTableSource
-                      ? "No array of objects is available to convert"
-                      : undefined
-                  }
-                >
-                  {searchPending
-                    ? "Searching…"
-                    : conversionBusy
-                      ? "Converting…"
-                      : `Convert to ${document.format === "json" ? "CSV" : "JSON"}`}
-                </button>{" "}
               </div>
-            )}
+
+              <ProfilePanel key={document.format} className="profile-panel">
+                <summary>
+                  {document.format === "json" ? "Selected field" : "Columns"}
+                  <ChevronDown size={18} aria-hidden="true" />
+                </summary>
+                {document.format === "json" ? (
+                  <SelectionDetails
+                    key={selection?.path ?? "$"}
+                    selection={
+                      selection ?? { path: "$", value: document.json! }
+                    }
+                  />
+                ) : (
+                  <div className="selection-details">
+                    <p>{csvFindings(csvInsights)}</p>
+                    {csvInsights?.columns.map((column) => (
+                      <div className="column-profile" key={column.name}>
+                        <strong>{column.name}</strong>
+                        <span>{columnSummary(column)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ProfilePanel>
+            </div>
           </section>
         )}
 
-        <footer>
-          <div className="footer-links">
+        {!document && !processing && (
+          <footer>
             <a href="https://www.clyvora.tech/about/">About Clyvora</a>
-            <a href="https://www.convert.clyvora.tech">Clyvora Convert</a>
-            <a
-              href="https://github.com/Clyvora/Lens"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="View Clyvora Lens source code on GitHub"
-            >
-              <ExternalLink size={14} aria-hidden="true" /> GitHub
+            <a href="https://mewvi.xyz/">mewvi</a>
+            <a href="https://github.com/Clyvora/Lens/blob/main/PRIVACY.md">
+              Privacy
             </a>
-          </div>
-          <span>Files stay on this device.</span>
-        </footer>
+            <a href="https://github.com/Clyvora/Lens">Source code</a>
+          </footer>
+        )}
       </div>
+      {dragging && (
+        <div className="drop-overlay">
+          {document ? "Drop it to open this one instead" : "Drop it here"}
+        </div>
+      )}
+
       {conversion && (
         <div
           className="modal-backdrop"
@@ -1343,10 +1150,7 @@ function App() {
             aria-busy={conversionBusy}
           >
             <div className="modal-head">
-              <div>
-                <p className="eyebrow">Converted preview</p>
-                <h2 id="conversion-title">{conversion.name}</h2>
-              </div>
+              <h2 id="conversion-title">{conversion.name}</h2>
               <button
                 type="button"
                 className="icon-button"
@@ -1357,7 +1161,7 @@ function App() {
               </button>
             </div>
             <p className="modal-note">
-              Preview your export. Your original file stays unchanged.
+              This is the new file. Your original stays as it is.
             </p>
             <div
               className="export-tabs"
@@ -1392,8 +1196,7 @@ function App() {
             </div>
             {conversionError && (
               <div className="error-banner" role="alert">
-                {conversionError} Preview is outdated. Change settings to try
-                again.
+                {conversionError} The preview still shows the previous settings.
               </div>
             )}
             <div className="export-body">
@@ -1402,11 +1205,6 @@ function App() {
                 className="conversion-options"
                 aria-label="Conversion options"
               >
-                <div className="conversion-options-title">
-                  <Settings2 size={15} aria-hidden="true" />
-                  <span>Export settings</span>
-                  <small>Saved on this device</small>
-                </div>
                 {document?.format === "csv" ? (
                   <>
                     <ChoiceGroup
@@ -1421,7 +1219,7 @@ function App() {
                         },
                         {
                           value: "filtered",
-                          label: "Current view",
+                          label: "Rows you see",
                           description: String(csvView.total),
                         },
                       ]}
@@ -1443,7 +1241,7 @@ function App() {
                         }
                       >
                         <option value="infer">
-                          Infer numbers and booleans
+                          Recognise numbers and true/false
                         </option>
                         <option value="text">Keep every value as text</option>
                       </select>
@@ -1461,14 +1259,14 @@ function App() {
                       >
                         <option value="empty">Empty text</option>
                         <option value="null">null</option>
-                        <option value="omit">Omit property</option>
+                        <option value="omit">Leave the field out</option>
                       </select>
                     </label>
                   </>
                 ) : (
                   <>
                     <label>
-                      <span>Table source</span>
+                      <span>List to export</span>
                       <select
                         value={jsonTableSource}
                         disabled={conversionBusy}
@@ -1484,7 +1282,7 @@ function App() {
                       </select>
                     </label>
                     <label>
-                      <span>Delimiter</span>
+                      <span>Separator</span>
                       <select
                         value={preferences.delimiter}
                         disabled={conversionBusy}
@@ -1526,8 +1324,12 @@ function App() {
                         }
                       >
                         <option value="stringify">Keep as JSON text</option>
-                        <option value="flatten">Flatten object paths</option>
-                        <option value="expand">Expand arrays into rows</option>
+                        <option value="flatten">
+                          Give each field a column
+                        </option>
+                        <option value="expand">
+                          Give each list item a row
+                        </option>
                       </select>
                     </label>
                     <label>
@@ -1541,21 +1343,24 @@ function App() {
                           })
                         }
                       >
-                        <option value="protect">Protect risky cells</option>
+                        <option value="protect">
+                          Turn them into plain text
+                        </option>
                         <option value="keep">Keep unchanged</option>
                       </select>
                     </label>
                   </>
                 )}
+                <small>Lens remembers these settings in this browser.</small>
               </div>
               <div id="export-preview" className="export-preview">
                 {document?.format === "json" && (
                   <p className="option-help">
                     {preferences.nestedMode === "expand"
-                      ? "Each array item becomes a row. Sibling arrays create combinations of their values. Expansion limits apply."
+                      ? "Every list item gets its own row. If a record has two lists, you get every combination, up to a limit."
                       : preferences.nestedMode === "flatten"
-                        ? "Nested keys become dotted column paths. Arrays remain JSON text."
-                        : "Objects and arrays stay together as JSON text in a cell."}
+                        ? "A nested field becomes a column such as address.city. Lists stay together as JSON text."
+                        : "Nested fields and lists stay together as JSON text in one cell."}
                   </p>
                 )}
                 <div
@@ -1571,8 +1376,8 @@ function App() {
                 </div>
                 {conversion.truncated && (
                   <p className="preview-limit-note">
-                    The on-screen preview is shortened to keep the workbench
-                    fast. Your download remains complete.
+                    Only the first part is shown here. The download has
+                    everything.
                   </p>
                 )}
                 <LargeTextView
@@ -1588,7 +1393,7 @@ function App() {
             </div>
             <div className="modal-actions">
               <button type="button" className="quiet" onClick={closeConversion}>
-                Back to inspector
+                Close
               </button>
               <button
                 type="button"
@@ -1618,10 +1423,7 @@ function App() {
             aria-labelledby="paste-title"
           >
             <div className="modal-head">
-              <div>
-                <p className="eyebrow">Local input</p>
-                <h2 id="paste-title">Paste JSON or CSV</h2>
-              </div>
+              <h2 id="paste-title">Paste JSON or CSV</h2>
               <button
                 type="button"
                 className="icon-button"
@@ -1632,12 +1434,11 @@ function App() {
               </button>
             </div>
             <p className="modal-note">
-              Paste, review, and edit the data below. Nothing is inspected until
-              you choose Inspect data, and nothing leaves this browser.
+              You can still edit it here. It stays in your browser.
             </p>
             <div className="paste-format">
               <label>
-                Input format
+                Format
                 <select
                   aria-label="Input format"
                   value={pasteFormat}
@@ -1645,12 +1446,11 @@ function App() {
                     setPasteFormat(event.target.value as "auto" | Format)
                   }
                 >
-                  <option value="auto">Auto detect</option>
+                  <option value="auto">Detect for me</option>
                   <option value="json">JSON</option>
                   <option value="csv">CSV</option>
                 </select>
               </label>
-              <span>JSON and CSV, processed locally.</span>
             </div>
             {pasteError && (
               <div className="error-banner" role="alert">
@@ -1671,19 +1471,13 @@ function App() {
                 className="paste-editor"
                 value={pasteValue}
                 onChange={(event) => setPasteValue(event.target.value)}
-                placeholder={
-                  'Paste JSON or CSV here…\n\nExample: [{"name":"Ada"}]'
-                }
+                placeholder={'[{"name": "Ada", "city": "London"}]'}
                 spellCheck={false}
                 autoFocus
               />
             </label>
             <div className="modal-actions">
-              <button
-                type="button"
-                className="quiet"
-                onClick={closePaste}
-              >
+              <button type="button" className="quiet" onClick={closePaste}>
                 Cancel
               </button>
               <button
@@ -1692,11 +1486,7 @@ function App() {
                 disabled={!pasteValue.trim() || pasteBusy}
                 onClick={() => void inspectPastedData()}
               >
-                <MorphText>
-                  {pasteValue.trim()
-                    ? "Inspect data"
-                    : "Paste data to continue"}
-                </MorphText>
+                {pasteBusy ? "Opening…" : "Open data"}
               </button>
             </div>
           </PasteDialog>
@@ -1713,16 +1503,11 @@ function App() {
             aria-labelledby="large-file-title"
           >
             <div className="modal-head">
-              <div>
-                <p className="eyebrow">Large file</p>
-                <h2 id="large-file-title">
-                  Open {humanSize(pendingFile.size)}?
-                </h2>
-              </div>
+              <h2 id="large-file-title">This is a big file</h2>
             </div>
             <p className="modal-note">
-              This may take a moment and could make the page less responsive.
-              Processing still happens only on this device.
+              It is {humanSize(pendingFile.size)}, so opening it can take a
+              moment and the page may feel slow.
             </p>
             <div className="modal-actions">
               <button
@@ -1741,7 +1526,7 @@ function App() {
                   setPendingFile(null);
                   setDocument(null);
                   resetInspectionState();
-                  setProcessing("Reading large file…");
+                  setProcessing("Opening your file…");
                   const readRequestId = ++readRequestRef.current;
                   try {
                     const buffer = await file.arrayBuffer();
@@ -1750,11 +1535,13 @@ function App() {
                   } catch {
                     if (readRequestId !== readRequestRef.current) return;
                     setProcessing("");
-                    setError("The file could not be read.");
+                    setError(
+                      "Your browser could not read this file. Check that it still exists, then try again.",
+                    );
                   }
                 }}
               >
-                Continue
+                Open it
               </button>
             </div>
           </section>

@@ -4,6 +4,13 @@ Notable project changes will be recorded here.
 
 ## [Unreleased]
 
+### Changed
+
+- New start screen, light and dark theme, and plainer wording in the Clyvora style.
+- Files can be dropped anywhere on the page, also while another file is open.
+- The file sidebar is gone, so the data has more room.
+- CSV search marks the matching text in each row.
+
 ### Added
 
 - Local JSON and CSV inspection, search, filtering, sorting, and conversion.

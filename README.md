@@ -13,7 +13,7 @@ Clyvora Lens is a private, local-first workbench for inspecting, searching, filt
 
 ## Features
 
-- Open `.json` and `.csv` files by dropping, choosing, or pasting data into an editable local input.
+- Open `.json` and `.csv` files by dropping them anywhere on the page, choosing them, or pasting data.
 - Detect JSON and CSV using the filename and file contents.
 - Explore JSON as a collapsible tree or formatted raw text.
 - Search JSON keys and values, copy paths or subtrees, and download formatted JSON.
@@ -29,7 +29,7 @@ Clyvora Lens is a private, local-first workbench for inspecting, searching, filt
 
 File contents are parsed and transformed locally in your browser. Clyvora Lens has no backend, account system, cloud storage, advertising, external API, or AI integration. It does not log file contents. The deployed site uses Vercel Web Analytics for anonymous, cookie-free page views; no custom events, filenames, or file contents are sent to analytics.
 
-The only browser storage used is `localStorage` for conversion preferences. See [PRIVACY.md](PRIVACY.md) for the full project privacy statement.
+The only browser storage used is `localStorage`, for conversion preferences and the chosen theme. See [PRIVACY.md](PRIVACY.md) for the full project privacy statement.
 
 ## Run locally
 
@@ -71,6 +71,6 @@ Bug reports, focused improvements, accessibility fixes, and performance work are
 
 Clyvora Lens's original source code is source-available under the [PolyForm Shield License 1.0.0](LICENSE). Use, modification, and distribution are permitted except for providing a product that competes with Clyvora Lens or another product Clyvora provides using this software. This is not an OSI-approved open-source license. Versions previously published under MIT remain available under the MIT terms that accompanied those versions.
 
-## Lens workspace
+## Design
 
-Lens uses a black and charcoal file-browser workspace with green selection and export accents. File actions stay in the sidebar, JSON fields can be selected for plain-language details and copying, and conversion opens a separate preview. The layout adapts to narrow screens with a persistent export action. Fonts and icon assets are served locally. Presentation lives in `src/styles.css`; animations respect reduced-motion preferences.
+Lens follows the Clyvora style: headings in Clyvora Display, plain wording, and one colour per app. Lens is violet. It has a light and a dark theme, and starts with the one your system uses. The start screen lives in `src/components/StartScreen.tsx` and all styling in `src/styles.css`. Animations are CSS only and turn off when the system asks for reduced motion.

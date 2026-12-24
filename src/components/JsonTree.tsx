@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Copy } from "lucide-react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 
 type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -16,8 +16,6 @@ interface JsonTreeProps {
 
 const BRANCH_PAGE_SIZE = 100;
 const EMPTY_PATHS = new Set<string>();
-
-type CopyNode = (text: string, token: string, label: string) => void;
 
 function makeChildPath(parent: string, key: string, isArray: boolean) {
   if (isArray) return `${parent}[${key}]`;
@@ -48,8 +46,6 @@ function TreeNode({
   showPaths,
   exactPaths,
   branchPaths,
-  copiedToken,
-  onCopy,
   onSelect,
   selectedPath,
 }: {
@@ -61,8 +57,6 @@ function TreeNode({
   showPaths: boolean;
   exactPaths: ReadonlySet<string>;
   branchPaths: ReadonlySet<string>;
-  copiedToken: string;
-  onCopy: CopyNode;
   onSelect?: (path: string, value: JsonValue) => void;
   selectedPath?: string;
 }) {
@@ -94,47 +88,17 @@ function TreeNode({
       >
         <span className="tree-spacer" />
         <button
-          className="json-key select-node"
+          className="json-key"
           onClick={() => onSelect?.(path, value)}
           aria-label={`Inspect ${path}`}
         >
           {name}
         </button>
         <span className="json-punctuation">: </span>
-        <Leaf value={value} />
-        {showPaths && <span className="json-path">{path}</span>}
-        <span className="tree-node-actions">
-          <button
-            type="button"
-            onClick={() => onCopy(path, `${path}:path`, "Path")}
-            aria-label={`Copy path ${path}`}
-          >
-            {copiedToken === `${path}:path` ? (
-              <Check size={12} />
-            ) : (
-              <Copy size={12} />
-            )}
-            Path
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onCopy(
-                typeof value === "string" ? value : String(value),
-                `${path}:value`,
-                "Value",
-              )
-            }
-            aria-label={`Copy value at ${path}`}
-          >
-            {copiedToken === `${path}:value` ? (
-              <Check size={12} />
-            ) : (
-              <Copy size={12} />
-            )}
-            Value
-          </button>
+        <span className="json-leaf">
+          <Leaf value={value} />
         </span>
+        {showPaths && <span className="json-path">{path}</span>}
       </div>
     );
   }
@@ -179,10 +143,10 @@ function TreeNode({
           aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
           onClick={() => setManualOpen(!open)}
         >
-          <ChevronRight size={14} aria-hidden="true" />
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
         <button
-          className="json-key select-node"
+          className="json-key"
           onClick={() => onSelect?.(path, value)}
           aria-label={`Inspect ${path}`}
         >
@@ -190,37 +154,16 @@ function TreeNode({
         </button>
         <span className="json-punctuation">: {isArray ? "[" : "{"}</span>
         <span className="tree-summary">
-          {entryCount} {isArray ? "items" : "keys"}
+          {entryCount.toLocaleString()}{" "}
+          {isArray
+            ? entryCount === 1
+              ? "item"
+              : "items"
+            : entryCount === 1
+              ? "field"
+              : "fields"}
         </span>
         {showPaths && <span className="json-path">{path}</span>}
-        <span className="tree-node-actions">
-          <button
-            type="button"
-            onClick={() => onCopy(path, `${path}:path`, "Path")}
-            aria-label={`Copy path ${path}`}
-          >
-            {copiedToken === `${path}:path` ? (
-              <Check size={12} />
-            ) : (
-              <Copy size={12} />
-            )}
-            Path
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onCopy(JSON.stringify(value, null, 2), `${path}:value`, "Subtree")
-            }
-            aria-label={`Copy JSON subtree at ${path}`}
-          >
-            {copiedToken === `${path}:value` ? (
-              <Check size={12} />
-            ) : (
-              <Copy size={12} />
-            )}
-            Subtree
-          </button>
-        </span>
       </div>
       {open && (
         <div role="group">
@@ -240,8 +183,6 @@ function TreeNode({
                 showPaths={showPaths}
                 exactPaths={exactPaths}
                 branchPaths={branchPaths}
-                copiedToken={copiedToken}
-                onCopy={onCopy}
                 onSelect={onSelect}
                 selectedPath={selectedPath}
               />
@@ -286,34 +227,6 @@ export const JsonTree = memo(function JsonTree({
   onSelect,
   selectedPath,
 }: JsonTreeProps) {
-  const [copiedToken, setCopiedToken] = useState("");
-  const [copyMessage, setCopyMessage] = useState("");
-  const copyTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(
-    null,
-  );
-
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current) globalThis.clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
-  const copyNode = useCallback<CopyNode>(async (text, token, label) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedToken(token);
-      setCopyMessage(`${label} copied.`);
-      if (copyTimerRef.current) globalThis.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = globalThis.setTimeout(() => {
-        setCopiedToken("");
-        setCopyMessage("");
-      }, 1600);
-    } catch {
-      setCopyMessage(`Could not copy ${label.toLowerCase()}.`);
-    }
-  }, []);
-
   return (
     <div className="json-tree" role="tree" aria-label="JSON structure">
       <TreeNode
@@ -325,14 +238,9 @@ export const JsonTree = memo(function JsonTree({
         showPaths={showPaths}
         exactPaths={exactPaths}
         branchPaths={branchPaths}
-        copiedToken={copiedToken}
-        onCopy={copyNode}
         onSelect={onSelect}
         selectedPath={selectedPath}
       />
-      <span className="sr-only" aria-live="polite">
-        {copyMessage}
-      </span>
     </div>
   );
 });
