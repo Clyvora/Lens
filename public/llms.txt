@@ -10,12 +10,12 @@ Convert CSV to typed JSON or choose a table-shaped JSON array for CSV export. Pr
 
 ## Privacy and processing
 
-Data is parsed, searched and converted in the browser. Lens has no file-upload backend, account system, external data API or AI integration. Expensive processing uses a browser worker. Conversion preferences are stored locally; the deployed site uses anonymous, cookie-free Vercel page-view analytics without filenames or file contents.
+Data is parsed, searched and converted in the browser. Lens has no file-upload backend, account system, external data API or AI integration. Expensive processing uses a browser worker. Conversion preferences are stored locally. The site has no visitor analytics.
 
 ## Official links
 
 - [Open Lens](https://www.lens.clyvora.tech/): Interactive workbench.
 - [Lens documentation](https://github.com/Clyvora/Lens#readme): Features, supported inputs, local development and tests.
-- [Privacy statement](https://github.com/Clyvora/Lens/blob/main/PRIVACY.md): What stays on the device and what page analytics collects.
+- [Privacy statement](https://github.com/Clyvora/Lens/blob/main/PRIVACY.md): What stays on the device.
 - [License](https://github.com/Clyvora/Lens/blob/main/LICENSE): PolyForm Shield 1.0.0; source-available, not OSI-approved open source.
 - [Clyvora](https://www.clyvora.tech/): Other public tools.

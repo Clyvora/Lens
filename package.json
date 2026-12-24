@@ -35,7 +35,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@vercel/analytics": "^2.0.1",
     "lucide-react": "^1.73.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",

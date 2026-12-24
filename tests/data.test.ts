@@ -26,6 +26,7 @@ describe('JSON parsing', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.message).toContain('Invalid JSON')
+    expect(result.error.message).not.toContain('position')
     expect(result.error.line).toBe(3)
     expect(result.error.column).toBeGreaterThan(0)
   })
@@ -54,6 +55,31 @@ describe('JSON parsing', () => {
 })
 
 describe('format detection', () => {
+  it.each([
+    ['a missing comma', '{\n  "name": "Ada"\n  "city": "London"\n}'],
+    ['a trailing comma', '[{"name": "Ada", "city": "London"},]'],
+    ['an unquoted key', '{name: "Ada", city: "London"}'],
+    ['single quotes', "{'name': 'Ada', 'city': 'London'}"],
+    ['a missing end bracket', '[\n  {"name": "Ada"},\n  {"name": "Grace"}'],
+    ['a comment', '{\n  // people\n  "name": "Ada"\n}'],
+    ['a list with a trailing comma', '["Ada", "Grace",]'],
+  ])('treats JSON with %s as JSON, so the mistake is reported', (_, content) => {
+    expect(detectFormat('Pasted data', content).format).toBe('json')
+    expect(detectFormat('people.json', content).format).toBe('json')
+    expect(parseJson(content).ok).toBe(false)
+  })
+
+  it('points to the end of JSON that stops too early', () => {
+    const result = parseJson('[\n  {"name": "Ada"},\n')
+    expect(result).toMatchObject({ ok: false, error: { line: 2 } })
+  })
+
+  it('still reads CSV that contains brackets', () => {
+    expect(detectFormat('Pasted data', '[id],[name]\n1,Ada').format).toBe('csv')
+    expect(detectFormat('Pasted data', '{id},{name}\n1,Ada').format).toBe('csv')
+    expect(detectFormat('people.csv', '{"id",name\n1,Ada').format).toBe('csv')
+  })
+
   it('uses extension and contents when they agree', () => {
     expect(detectFormat('people.json', '[{"name":"Ada"}]')).toMatchObject({
       format: 'json',

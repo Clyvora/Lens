@@ -81,8 +81,7 @@ function TreeNode({
   if (!branch) {
     return (
       <div
-        role="treeitem"
-        aria-selected={selectedPath === path}
+        role="listitem"
         className={`tree-row ${ownMatch ? "is-match" : ""} ${selectedPath === path ? "is-selected" : ""}`}
         style={{ "--depth": depth } as React.CSSProperties}
       >
@@ -90,7 +89,8 @@ function TreeNode({
         <button
           className="json-key"
           onClick={() => onSelect?.(path, value)}
-          aria-label={`Inspect ${path}`}
+          aria-label={path === "$" ? "Inspect root" : `Inspect ${path}`}
+          aria-pressed={selectedPath === path}
         >
           {name}
         </button>
@@ -127,9 +127,7 @@ function TreeNode({
   }
   return (
     <div
-      role="treeitem"
-      aria-expanded={open}
-      aria-selected={selectedPath === path}
+      role="listitem"
       className={`tree-branch ${descendantMatch && search ? "has-match" : ""}`}
     >
       <div
@@ -148,7 +146,8 @@ function TreeNode({
         <button
           className="json-key"
           onClick={() => onSelect?.(path, value)}
-          aria-label={`Inspect ${path}`}
+          aria-label={path === "$" ? "Inspect root" : `Inspect ${path}`}
+          aria-pressed={selectedPath === path}
         >
           {name}
         </button>
@@ -166,7 +165,7 @@ function TreeNode({
         {showPaths && <span className="json-path">{path}</span>}
       </div>
       {open && (
-        <div role="group">
+        <div className="tree-children" role="list" aria-label={name}>
           {visibleKeys.map((key) => {
             const child = isArray
               ? (value as JsonValue[])[Number(key)]
@@ -190,6 +189,7 @@ function TreeNode({
           })}
           {visibleCount < matchingCount && (
             <div
+              role="listitem"
               className="tree-row tree-more-row"
               style={{ "--depth": depth + 1 } as React.CSSProperties}
             >
@@ -208,6 +208,7 @@ function TreeNode({
           )}
           <div
             className="tree-row tree-close"
+            aria-hidden="true"
             style={{ "--depth": depth } as React.CSSProperties}
           >
             {isArray ? "]" : "}"}
@@ -228,7 +229,7 @@ export const JsonTree = memo(function JsonTree({
   selectedPath,
 }: JsonTreeProps) {
   return (
-    <div className="json-tree" role="tree" aria-label="JSON structure">
+    <div className="json-tree" role="list" aria-label="JSON structure">
       <TreeNode
         name="root"
         value={value}

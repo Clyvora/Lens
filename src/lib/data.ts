@@ -95,6 +95,18 @@ function looksLikeJson(content: string): boolean {
   }
 }
 
+/**
+ * Text that was clearly meant as JSON but does not parse. Without this check a
+ * missing quote or comma would turn the text into a one-column CSV.
+ */
+function looksLikeBrokenJson(content: string): boolean {
+  const start = content.trimStart().slice(0, 2000)
+  return (
+    /^\{\s*(?:["']|\/[/*]|[\w$-]+["']?\s*:)/.test(start) ||
+    /^\[\s*(?:[[{]|\/[/*]|(?:"[^"\n]*"|-?\d[\d.]*|true|false|null)\s*,)/.test(start)
+  )
+}
+
 function looksLikeCsv(content: string): boolean {
   if (!content.trim()) return false
 
@@ -112,16 +124,17 @@ function looksLikeCsv(content: string): boolean {
   return rows.length > 1 || rows[0].length > 2
 }
 
-function contentFormat(content: string): DataFormat {
+function contentFormat(content: string, fromExtension: DataFormat): DataFormat {
   if (!content.trim()) return 'unknown'
   if (looksLikeJson(content)) return 'json'
+  if (fromExtension !== 'csv' && looksLikeBrokenJson(content)) return 'json'
   if (looksLikeCsv(content)) return 'csv'
   return 'text'
 }
 
 export function detectFormat(filename: string, content: string): FormatDetection {
   const fromExtension = extensionFormat(filename)
-  const fromContent = contentFormat(content)
+  const fromContent = contentFormat(content, fromExtension)
 
   if (fromContent !== 'unknown' && fromExtension === fromContent) {
     return {
@@ -181,11 +194,14 @@ function jsonParseIssue(content: string, error: unknown): ParseIssue {
     column = Number(lineColumnMatch[2])
   } else if (positionMatch) {
     ;({ line, column } = positionToLocation(content, Number(positionMatch[1])))
+  } else if (/unexpected end/i.test(originalMessage)) {
+    ;({ line, column } = positionToLocation(content, content.trimEnd().length))
   }
 
+  const reason = originalMessage.replace(/ in JSON at position \d+.*$/, '').replace(/[^.]$/, '$&.')
   const location = line && column ? ` at line ${line}, column ${column}` : ''
   return {
-    message: `Invalid JSON${location}. ${originalMessage}`,
+    message: `Invalid JSON${location}. ${reason}`,
     line,
     column,
     code: 'INVALID_JSON',

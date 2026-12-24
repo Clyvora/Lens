@@ -890,15 +890,16 @@ select {
 .tree-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
-.json-tree [role="group"] {
+.tree-children {
   animation: unfold 0.3s var(--ease);
 }
 .json-key {
+  min-width: 24px;
   padding: 4px 0;
   border: 0;
   background: none;
   font: inherit;
-  text-align: left;
+  text-align: right;
 }
 .json-key:hover {
   color: var(--accent);
@@ -1192,12 +1193,12 @@ td mark {
 }
 .paste-editor-label {
   display: flex;
-  flex: 1;
+  flex: 1 1 320px;
   min-height: 160px;
 }
 .paste-editor {
   width: 100%;
-  min-height: 320px;
+  min-height: 0;
   padding: 20px 32px;
   border: 0;
   border-top: 1px solid var(--line);

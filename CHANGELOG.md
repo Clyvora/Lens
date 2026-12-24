@@ -10,6 +10,12 @@ Notable project changes will be recorded here.
 - Files can be dropped anywhere on the page, also while another file is open.
 - The file sidebar is gone, so the data has more room.
 - CSV search marks the matching text in each row.
+- Visitor analytics are removed.
+
+### Fixed
+
+- JSON with a mistake in it now shows what is wrong, instead of opening as a one-column CSV.
+- Screen readers announce the JSON view as nested lists, which matches how its buttons work.
 
 ### Added
 
