@@ -1,77 +1,140 @@
-# Clyvora Lens
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img alt="Clyvora Lens" src=".github/assets/logo.svg" width="340">
+  </picture>
+</p>
 
-[![CI](https://github.com/Clyvora/Lens/actions/workflows/ci.yml/badge.svg)](https://github.com/Clyvora/Lens/actions/workflows/ci.yml)
-[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/License-PolyForm_Shield_1.0.0-eeeae1.svg)](LICENSE)
+<p align="center">
+  <strong>Inspect, search, filter and convert JSON and CSV files without uploading them.</strong>
+</p>
 
-Clyvora Lens is a private, local-first workbench for inspecting, searching, filtering, and converting JSON and CSV files. It runs entirely in the browser: **your files never leave this device.**
+<p align="center">
+  <a href="https://www.lens.clyvora.tech/">Website</a>
+  ·
+  <a href="PRIVACY.md">Privacy</a>
+  ·
+  <a href="CHANGELOG.md">Changelog</a>
+  ·
+  <a href="https://github.com/Clyvora/Lens/issues">Issues</a>
+</p>
 
-**Use it online:** [www.lens.clyvora.tech](https://www.lens.clyvora.tech/)
+<p align="center">
+  <a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Clyvora/Lens/ci.yml?branch=main&style=flat-square&label=CI&labelColor=4b5563&color=94a3b8" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/Node.js-22.12%2B-4b5563?style=flat-square&logo=nodedotjs&logoColor=white&labelColor=4b5563" alt="Node.js 22.12+">
+  <img src="https://img.shields.io/badge/React-19-4b5563?style=flat-square&logo=react&logoColor=white&labelColor=4b5563" alt="React 19">
+  <img src="https://img.shields.io/badge/TypeScript-7-4b5563?style=flat-square&logo=typescript&logoColor=white&labelColor=4b5563" alt="TypeScript 7">
+  <img src="https://img.shields.io/badge/Vite-8-4b5563?style=flat-square&logo=vite&logoColor=white&labelColor=4b5563" alt="Vite 8">
+</p>
 
-![Clyvora Lens social preview](public/og.png)
+![Clyvora Lens](public/og.png)
 
-> Clyvora Lens is currently beta software. Keep a copy of important source files and verify converted output before using it in critical workflows.
+## What Lens does
 
-## Features
+Lens opens JSON and CSV files in your browser and shows them in a readable way. Your files never leave your device.
 
-- Open `.json` and `.csv` files by dropping them anywhere on the page, choosing them, or pasting data.
-- Detect JSON and CSV using the filename and file contents.
-- Explore JSON as a collapsible tree or formatted raw text.
-- Search JSON keys and values, copy paths or subtrees, and download the original or a formatted copy.
-- Show the original text, without conversion, when JSON has whole numbers too large to read exactly.
-- Search, filter, and sort CSV data in a responsive table.
-- Parse quoted fields, escaped delimiters, embedded newlines, empty cells, and duplicate headers.
-- Convert CSV to typed JSON and choose table-shaped arrays inside nested JSON for CSV conversion.
-- Flatten nested objects, preserve them as JSON text, or expand nested arrays into rows.
-- Preview conversions and choose CSV delimiter, line ending, nested-object handling, and formula protection.
-- Process large files off the main browser thread and warn before opening unusually large files.
-- Respect keyboard navigation, visible focus states, and reduced-motion preferences.
+- Open files by dropping, choosing or pasting them
+- Explore JSON as a collapsible tree or formatted text
+- Search keys and values, and copy paths or parts of the data
+- Search, filter and sort CSV files in a table
+- Convert CSV to JSON and JSON to CSV, with a preview
+- Choose the CSV delimiter, line ending and handling of nested data
+- Protect CSV exports against spreadsheet formulas
+- Download the original file or a formatted copy
+- Use the keyboard, a light or dark theme, and reduced motion
+
+> Lens is in beta. Keep a copy of important files and check converted output before you rely on it.
+
+## Large files and numbers
+
+Large files are processed in a web worker, so the page stays usable. Lens warns you before it opens an unusually large file.
+
+JavaScript cannot read every large whole number exactly. When a JSON file contains such a number, Lens shows the original text and does not convert the file. **Download original** always returns the file you opened.
 
 ## Privacy
 
-File contents are parsed and transformed locally in your browser. Clyvora Lens has no backend, account system, cloud storage, advertising, external API, or AI integration. It does not log file contents. It does not use visitor analytics or cookies.
+Lens has no backend, accounts, cloud storage, advertising, visitor analytics or cookies. It does not log file contents.
 
-The only browser storage used is `localStorage`, for conversion preferences and the chosen theme. See [PRIVACY.md](PRIVACY.md) for the full project privacy statement.
+It only uses `localStorage` for your conversion preferences and theme. Read the full [privacy statement](PRIVACY.md) and the [network boundary](NETWORK.md).
 
-## Run locally
+## Quick start
 
-Requirements: Node.js 22.12 or newer and npm.
+### Requirements
 
-```bash
+- Node.js 22.12 or newer
+- npm
+
+### Run Lens
+
+```sh
 git clone https://github.com/Clyvora/Lens.git
 cd Lens
 npm ci
 npm run dev
 ```
 
-Vite will print the local address to open in your browser.
+Open the local address that Vite prints.
 
-## Quality checks
+## Commands
 
-```bash
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Check types and create a production build |
+| `npm run preview` | View the production build locally |
+| `npm test` | Run the tests |
+| `npm run lint` | Check the code with Oxlint |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  File[File or pasted text] --> App[React app]
+  App --> Worker[Web worker]
+  Worker --> Data[Parse, search and convert]
+  Data --> View[Tree, table or original text]
+  View --> Export[Local download]
+```
+
+- `src/App.tsx` handles file intake and the workbench
+- `src/components/` contains the start screen, JSON tree and CSV table
+- `src/lib/data.ts` contains parsing, detection, analysis and conversion
+- `src/workers/` keeps heavy work off the main thread
+- `tests/` contains the tests for the data layer and worker
+
+## Quality and CI
+
+```sh
 npm test
 npm run lint
 npm run build
 ```
 
-The tests focus on JSON validation, format detection, CSV parsing, data profiling, and both conversion directions. Pull requests run the same checks automatically.
-
-## Architecture
-
-- `src/App.tsx` coordinates file intake, inspector state, and the workbench UI.
-- `src/components/` contains the JSON tree and CSV table views.
-- `src/lib/data.ts` contains parsing, validation, detection, analysis, and conversion logic.
-- `src/workers/` moves expensive parsing, search, sorting, filtering, and conversion work off the main thread.
-- `tests/` contains focused Vitest coverage for the data layer.
-- `public/` contains local metadata artwork and the favicon; the app loads no remote assets.
+The [CI workflow](.github/workflows/ci.yml) runs all three for every push to `main` and every pull request.
 
 ## Contributing
 
-Bug reports, focused improvements, accessibility fixes, and performance work are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md), follow the [Code of Conduct](CODE_OF_CONDUCT.md), and use [SECURITY.md](SECURITY.md) for vulnerabilities.
+Bug reports, focused improvements, and accessibility and performance fixes are welcome.
+
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+2. Keep each change small and focused on one bug or feature.
+3. Add tests for new behavior.
+4. Run the tests, lint and build before you open a pull request.
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Clyvora Lens's original source code is source-available under the [PolyForm Shield License 1.0.0](LICENSE). Use, modification, and distribution are permitted except for providing a product that competes with Clyvora Lens or another product Clyvora provides using this software. This is not an OSI-approved open-source license. Versions previously published under MIT remain available under the MIT terms that accompanied those versions.
+Lens is source-available under the [PolyForm Shield License 1.0.0](LICENSE). You may use, change and share it, but not to offer a product that competes with Lens or another Clyvora product. This is not an open-source license. Versions published earlier under MIT keep their MIT terms.
 
-## Design
+---
 
-Lens follows the Clyvora style: headings in Clyvora Display, plain wording, and one colour per app. Lens is violet. It has a light and a dark theme, and starts with the one your system uses. The start screen lives in `src/components/StartScreen.tsx` and all styling in `src/styles.css`. Animations are CSS only and turn off when the system asks for reduced motion.
+<p align="center">
+  <a href="https://www.lens.clyvora.tech/">Lens</a>
+  ·
+  <a href="https://github.com/Clyvora/Lens">GitHub</a>
+  ·
+  <a href="PRIVACY.md">Privacy</a>
+  ·
+  <a href="https://www.clyvora.tech/">Clyvora</a>
+</p>
